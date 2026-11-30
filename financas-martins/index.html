@@ -412,6 +412,7 @@
       <button type="button" data-type="out" class="active">Gasto</button>
       <button type="button" data-type="in">Entrada</button>
     </div>
+    <button type="button" class="multi-btn" id="multi-open">Vários</button>
     <button type="button" class="icon-x" id="tx-cancel" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </div>
   <div class="amount" id="amount-display"><small>R$</small><span id="amount-text">0</span></div>
@@ -450,6 +451,8 @@
       <div class="pocket-pick hidden" id="pocket-pick"><span class="fs-lbl" id="pocket-pick-lbl">Sai do saldo</span><div class="pick-row one" id="pocket-picker"></div></div>
     </div>
   </details>
+  <div class="tx-dock" id="tx-dock">
+  <button type="button" class="kp-show" id="kp-show">Mostrar teclado do valor</button>
   <div class="keypad" id="keypad">
     <button type="button">1</button><button type="button">2</button><button type="button">3</button>
     <button type="button">4</button><button type="button">5</button><button type="button">6</button>
@@ -461,6 +464,7 @@
     <button type="button" class="ghost danger hidden" id="tx-delete">Excluir</button>
     <button type="button" class="ghost hidden" id="tx-off">Desligar</button>
     <button type="submit" class="cta" id="tx-save">Salvar</button>
+  </div>
   </div>
 </form>
 
@@ -595,6 +599,28 @@
     <button class="cta" type="submit">Criar</button>
   </form>
 </div>
+
+<!-- Vários lançamentos de uma vez -->
+<div class="backdrop hidden" id="multi-backdrop"></div>
+<form class="sheet hidden" id="multi-sheet" autocomplete="off">
+  <div class="grip"></div>
+  <div class="sheet-top"><h3 class="sheet-title grow">Vários lançamentos</h3>
+    <button type="button" class="icon-x" id="multi-close" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="seg" id="multi-type" role="radiogroup" aria-label="Tipo">
+    <button type="button" data-type="out" class="active">Gastos</button>
+    <button type="button" data-type="in">Entradas</button>
+  </div>
+  <div class="multi-common">
+    <div class="flbl">Data<input type="hidden" id="multi-date"><button type="button" class="field-btn" data-pick="date" data-for="multi-date" data-empty="Hoje" data-title="Data dos lançamentos"></button></div>
+    <label class="flbl">Conta ou forma de pagamento<select id="multi-bank"></select></label>
+  </div>
+  <div class="multi-rows" id="multi-rows"></div>
+  <button type="button" class="items-add" id="multi-add">+ Adicionar linha</button>
+  <div class="tx-dock">
+    <div class="multi-total" id="multi-total"></div>
+    <button type="submit" class="cta" id="multi-save">Salvar</button>
+  </div>
+</form>
 
 <!-- Ficha de informação (toque num lançamento ou numa conta) -->
 <div class="backdrop hidden" id="info-backdrop"></div>

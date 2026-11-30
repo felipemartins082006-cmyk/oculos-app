@@ -1123,6 +1123,7 @@
     sheet.method = tx ? (tx.method || methodFromBank(bankById(tx.bank)) || enabled[0]?.id) : (enabled.some(m => m.id === lastPay().method) ? lastPay().method : enabled[0]?.id);
     if (!tx) { sheet.bank = null; fitBank(); }
     $('#tx-desc').value = tx ? tx.desc : '';
+    kpShow(true);
     sheet.items = (tx?.items || []).map(it => ({ name: it.name || '', v: money2(Math.abs(it.v || 0)) }));
     renderItems();
     $('#tx-date').value = tx ? tx.date : todayStr();
@@ -1183,6 +1184,14 @@
     $('#tx-more-sum').textContent = (sheet.autoWhen ? `hoje, ${nowTime()}` : `${d ? shortDate(d) : ''}${t ? ' ' + t : ''}`) + (pk ? ` · saldo ${pk}` : '');
     $('#when-text').textContent = sheet.autoWhen ? `Hoje, ${nowTime()} · anotado automaticamente` : `${d ? dayLabel(d) : ''}${t ? ', ' + t : ''}`;
   }
+  // o teclado do valor fica preso embaixo da janela; some enquanto o teclado do celular estiver aberto
+  const kpShow = on => { $('#tx-dock').classList.toggle('kp-off', !on); };
+  $('#tx-sheet').addEventListener('focusin', e => { if (e.target.matches('input, textarea')) kpShow(false); });
+  // saiu do campo (fechou o teclado do celular): o teclado do valor volta sozinho
+  $('#tx-sheet').addEventListener('focusout', () => setTimeout(() => { if (!$('#tx-sheet').contains(document.activeElement) || !document.activeElement.matches('input, textarea')) kpShow(true); }, 60));
+  $('#tx-desc').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
+  $('#amount-display').addEventListener('click', () => { document.activeElement?.blur?.(); kpShow(true); $('#tx-sheet').scrollTo({ top: 0, behavior: 'smooth' }); });
+  $('#kp-show').addEventListener('click', () => { document.activeElement?.blur?.(); kpShow(true); });
   $('#keypad').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if (navigator.vibrate) navigator.vibrate(8);
@@ -2661,6 +2670,7 @@
     if (ui.view === 'importar' && !$('#import-step2').classList.contains('hidden')) { $('#review-back').click(); return true; }
     if (ui.view === 'panorama' && (ui.monthPick || ui.bank)) { ui.monthPick = null; ui.bank = ''; renderDashboard(); return true; }
     if (pickDone) { pickDone(null); return true; }
+    if (!$('#multi-sheet').classList.contains('hidden')) { closeMulti(); return true; }
     if (!$('#info-sheet').classList.contains('hidden')) { closeInfo(); return true; }
     if (!$('#inc-sheet').classList.contains('hidden')) { closeInc(); return true; }
     if (!$('#inv-sheet').classList.contains('hidden')) { closeInv(); return true; }
@@ -2851,6 +2861,95 @@
   liveCtl($('#wall-dim'), 'dim', '#dim-val', '%');
   liveCtl($('#wall-blur'), 'blur', '#blur-val', 'px');
 
+  /* =================== vários lançamentos de uma vez =================== */
+  const multi = { type: 'out', rows: [] };
+  const newRow = () => ({ desc: '', v: '', cat: '', touched: false });
+  function openMulti() {
+    multi.type = $('#tx-sheet .seg button.active')?.dataset.type || 'out';
+    multi.rows = [newRow(), newRow(), newRow()];
+    $('#multi-date').value = todayStr(); syncFieldBtns();
+    const last = (() => { try { return localStorage.getItem(spaceKey(spaces.active) + ':lastBank'); } catch (e) { return null; } })();
+    $('#multi-bank').innerHTML = db.banks.map(b => `<option value="${b.id}">${esc(acctLabel(b))}</option>`).join('') || '<option value="">Sem conta</option>';
+    if (bankById(last)) $('#multi-bank').value = last;
+    if (!$('#tx-sheet').classList.contains('hidden')) closeSheet();
+    drawMulti();
+    $('#multi-sheet').classList.remove('hidden'); $('#multi-backdrop').classList.remove('hidden');
+    setTimeout(() => $('#multi-rows .mr-desc')?.focus(), 60);
+  }
+  const closeMulti = () => { $('#multi-sheet').classList.add('hidden'); $('#multi-backdrop').classList.add('hidden'); };
+  const multiCats = () => CATS.filter(c => multi.type === 'in' ? (c.income || c.neutral || c.id === 'pessoas') : !c.income);
+  function guessRowCat(r) {
+    const b = bankById($('#multi-bank').value), amt = multi.type === 'in' ? 1 : -1;
+    const g = r.desc.trim() ? guessCat(r.desc, amt, b?.type) : (multi.type === 'in' ? 'receitas' : 'outros');
+    return multiCats().some(c => c.id === g) ? g : multiCats()[0].id;
+  }
+  function drawMulti() {
+    $$('#multi-type button').forEach(b => b.classList.toggle('active', b.dataset.type === multi.type));
+    $('#multi-sheet').classList.toggle('is-in', multi.type === 'in');
+    const opts = multiCats();
+    $('#multi-rows').innerHTML = multi.rows.map((r, i) => {
+      if (!r.touched) r.cat = guessRowCat(r);
+      return `<div class="mr" data-i="${i}">
+        <input class="mr-desc" placeholder="${i === 0 ? 'ex.: almoço' : i === 1 ? 'ex.: Uber' : 'Nome'}" value="${esc(r.desc)}" maxlength="140" aria-label="Nome ${i + 1}">
+        <input class="mr-val" inputmode="decimal" placeholder="0,00" value="${esc(r.v)}" aria-label="Valor ${i + 1}">
+        <button type="button" class="it-rm" aria-label="Remover linha ${i + 1}">×</button>
+        <select class="mr-cat" aria-label="Categoria ${i + 1}">${opts.map(c => `<option value="${c.id}" ${c.id === r.cat ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
+      </div>`;
+    }).join('');
+    syncMultiTotal();
+  }
+  function multiValid() { return multi.rows.map(r => ({ ...r, n: Math.abs(Parsers.parseAmount(r.v)) })).filter(r => r.n > 0 && isFinite(r.n)); }
+  function syncMultiTotal() {
+    const ok = multiValid(), tot = ok.reduce((a, r) => a + r.n, 0);
+    $('#multi-total').innerHTML = ok.length ? `<span>${ok.length} lançamento${ok.length > 1 ? 's' : ''}</span><b class="${multi.type === 'in' ? 'in' : ''}">${multi.type === 'in' ? '+' : '−'} ${fmt(tot)}</b>` : '<span>Preencha nome e valor em cada linha</span>';
+    $('#multi-save').textContent = ok.length ? `Salvar ${ok.length} lançamento${ok.length > 1 ? 's' : ''}` : 'Salvar';
+  }
+  $('#multi-open').addEventListener('click', openMulti);
+  $('#multi-close').addEventListener('click', closeMulti);
+  $('#multi-backdrop').addEventListener('click', closeMulti);
+  $('#multi-type').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; multi.type = b.dataset.type; multi.rows.forEach(r => { r.touched = false; }); drawMulti(); });
+  $('#multi-bank').addEventListener('change', () => drawMulti());
+  $('#multi-add').addEventListener('click', () => { multi.rows.push(newRow()); drawMulti(); setTimeout(() => { const el = $('#multi-rows .mr:last-child .mr-desc'); el?.focus(); el?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 40); });
+  $('#multi-rows').addEventListener('input', e => {
+    const row = e.target.closest('.mr'); if (!row) return; const r = multi.rows[+row.dataset.i];
+    if (e.target.classList.contains('mr-desc')) {
+      r.desc = e.target.value;
+      if (!r.touched) { r.cat = guessRowCat(r); row.querySelector('.mr-cat').value = r.cat; }
+    } else if (e.target.classList.contains('mr-val')) r.v = e.target.value;
+    syncMultiTotal();
+  });
+  $('#multi-rows').addEventListener('change', e => { if (!e.target.classList.contains('mr-cat')) return; const r = multi.rows[+e.target.closest('.mr').dataset.i]; r.cat = e.target.value; r.touched = true; });
+  $('#multi-rows').addEventListener('click', e => {
+    if (!e.target.closest('.it-rm')) return;
+    multi.rows.splice(+e.target.closest('.mr').dataset.i, 1); if (!multi.rows.length) multi.rows.push(newRow()); drawMulti();
+  });
+  // Enter no nome pula para o valor; no valor, vai para a próxima linha (cria uma se for a última)
+  $('#multi-rows').addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return; e.preventDefault();
+    const row = e.target.closest('.mr'); if (!row) return;
+    if (e.target.classList.contains('mr-desc')) { row.querySelector('.mr-val').focus(); return; }
+    const i = +row.dataset.i;
+    if (i === multi.rows.length - 1) { multi.rows.push(newRow()); drawMulti(); }
+    $(`#multi-rows .mr[data-i="${i + 1}"] .mr-desc`)?.focus();
+  });
+  $('#multi-rows').addEventListener('focusin', e => { if (e.target.matches('input')) setTimeout(() => e.target.scrollIntoView({ block: 'center', behavior: 'smooth' }), 250); });
+  $('#multi-sheet').addEventListener('submit', e => {
+    e.preventDefault();
+    const ok = multiValid();
+    if (!ok.length) { toast('Preencha o valor de pelo menos uma linha'); $('#multi-rows .mr-val')?.focus(); return; }
+    const date = $('#multi-date').value || todayStr(), time = date === todayStr() ? nowTime() : null;
+    const bank = $('#multi-bank').value || null, b = bankById(bank), method = methodFromBank(b);
+    for (const r of ok) {
+      const cat = r.cat || guessRowCat(r);
+      db.txs.push({ id: uid(), date, time, amount: multi.type === 'in' ? r2(r.n) : -r2(r.n), desc: r.desc.trim().slice(0, 140) || CAT[cat]?.name || 'Lançamento', cat, bank, ...(method ? { method } : {}), source: 'manual', createdAt: new Date().toISOString() });
+      if (r.touched && r.desc.trim()) db.rules[norm(merchant(r.desc))] = cat;
+    }
+    try { if (bank) localStorage.setItem(spaceKey(spaces.active) + ':lastBank', bank); } catch (err) { /* */ }
+    save(); closeMulti(); render();
+    const tot = ok.reduce((a, r) => a + r.n, 0);
+    toast(`${ok.length} lançamento${ok.length > 1 ? 's' : ''} salvo${ok.length > 1 ? 's' : ''} · ${fmt(tot)}`);
+  });
+
   /* =================== seletores no visual do app (data, hora, mês, opções) =================== */
   const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
   let pickDone = null;
@@ -2889,26 +2988,36 @@
   // Hora: toque na hora e nos minutos (de 5 em 5), com ajuste fino de 1 minuto
   function pickTime(value) {
     let [h, m] = (value || nowTime()).split(':').map(Number);
+    // duas rodas (hora e minuto) que rolam só para cima e para baixo
     return openPicker('Escolha o horário', (body, done) => {
-      const draw = () => {
-        body.innerHTML = `<div class="tp-show"><button type="button" class="tp-adj" data-adj="-1">−1 min</button><b>${pad(h)}:${pad(m)}</b><button type="button" class="tp-adj" data-adj="1">+1 min</button></div>
-          <div class="pk-quick"><button type="button" class="chip" data-now="1">Agora (${nowTime()})</button><button type="button" class="chip" data-set="08:00">Manhã</button><button type="button" class="chip" data-set="12:30">Almoço</button><button type="button" class="chip" data-set="20:00">Noite</button></div>
-          <span class="fs-lbl">Hora</span>
-          <div class="tp-grid">${Array.from({ length: 24 }, (_, i) => `<button type="button" class="tp-c ${i === h ? 'sel' : ''}" data-h="${i}">${pad(i)}</button>`).join('')}</div>
-          <span class="fs-lbl">Minutos</span>
-          <div class="tp-grid">${Array.from({ length: 12 }, (_, i) => i * 5).map(x => `<button type="button" class="tp-c ${x === m ? 'sel' : ''}" data-m="${x}">${pad(x)}</button>`).join('')}</div>
-          <button type="button" class="cta" data-ok="1">Usar ${pad(h)}:${pad(m)}</button>`;
+      const IH = 44;
+      const col = (k, n) => `<div class="wheel" data-w="${k}">${Array.from({ length: n }, (_, i) => `<div class="wh-i" data-v="${i}">${pad(i)}</div>`).join('')}</div>`;
+      body.innerHTML = `<div class="pk-quick"><button type="button" class="chip" data-now="1">Agora (${nowTime()})</button><button type="button" class="chip" data-set="08:00">Manhã</button><button type="button" class="chip" data-set="12:30">Almoço</button><button type="button" class="chip" data-set="20:00">Noite</button></div>
+        <div class="wheels"><div class="wh-band"></div><div class="wh-col"><small>Hora</small>${col('h', 24)}</div><b class="wh-sep">:</b><div class="wh-col"><small>Minuto</small>${col('m', 60)}</div></div>
+        <button type="button" class="cta" data-ok="1">Usar <span id="tp-val">${pad(h)}:${pad(m)}</span></button>`;
+      const wh = body.querySelector('[data-w="h"]'), wm = body.querySelector('[data-w="m"]');
+      const mark = () => {
+        $('#tp-val').textContent = `${pad(h)}:${pad(m)}`;
+        [[wh, h], [wm, m]].forEach(([el, v]) => el.querySelectorAll('.wh-i').forEach(x => x.classList.toggle('sel', +x.dataset.v === v)));
       };
-      draw();
+      const go = (el, v, smooth) => el.scrollTo({ top: v * IH, behavior: smooth ? 'smooth' : 'auto' });
+      const read = el => Math.max(0, Math.min(el.children.length - 1, Math.round(el.scrollTop / IH)));
+      [wh, wm].forEach(el => {
+        let t = 0;
+        el.addEventListener('scroll', () => {
+          const v = read(el); if (el === wh) h = v; else m = v; mark();
+          clearTimeout(t); t = setTimeout(() => { if (Math.abs(el.scrollTop - read(el) * IH) > 1) go(el, read(el), true); }, 120);
+        }, { passive: true });
+      });
+      requestAnimationFrame(() => { go(wh, h); go(wm, m); mark(); });
       body.onclick = e => {
+        const it = e.target.closest('.wh-i');
+        if (it) { go(it.parentElement, +it.dataset.v, true); return; }
         const b = e.target.closest('button'); if (!b) return;
         if ('ok' in b.dataset) { done(`${pad(h)}:${pad(m)}`); return; }
-        if ('now' in b.dataset) { [h, m] = nowTime().split(':').map(Number); }
-        else if ('set' in b.dataset) { [h, m] = b.dataset.set.split(':').map(Number); }
-        else if ('h' in b.dataset) h = +b.dataset.h;
-        else if ('m' in b.dataset) m = +b.dataset.m;
-        else if ('adj' in b.dataset) { let t = h * 60 + m + +b.dataset.adj; t = (t + 1440) % 1440; h = Math.floor(t / 60); m = t % 60; }
-        draw();
+        if ('now' in b.dataset) [h, m] = nowTime().split(':').map(Number);
+        else if ('set' in b.dataset) [h, m] = b.dataset.set.split(':').map(Number);
+        go(wh, h, true); go(wm, m, true); mark();
       };
     });
   }

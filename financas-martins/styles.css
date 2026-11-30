@@ -946,3 +946,35 @@ details.more .when { justify-content: flex-start; }
 .dt-row.mk i { display: block; font-style: normal; font-size: 9px; font-weight: 800; color: var(--lime); text-transform: uppercase; letter-spacing: .02em; line-height: 1.2; }
 
 .openbal-note { margin: -4px 2px 0; color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+
+/* ---------- teclado do valor preso embaixo ---------- */
+.tx-dock { position: sticky; bottom: calc(-16px - env(safe-area-inset-bottom)); z-index: 3; margin: 0 -16px calc(-16px - env(safe-area-inset-bottom)); padding: 10px 16px calc(16px + env(safe-area-inset-bottom)); background: var(--bg-2); border-top: 1px solid var(--line); display: grid; gap: 8px; box-shadow: 0 -14px 24px -14px rgba(0, 0, 0, .6); }
+.tx-dock .kp-show { display: none; }
+.tx-dock.kp-off .keypad { display: none; }
+.tx-dock.kp-off .kp-show { display: block; border: 1px dashed var(--line-2); background: none; color: var(--lime); border-radius: 12px; padding: 9px; font-weight: 700; font-size: 13.5px; }
+.tx-dock .keypad.hidden + .sheet-actions { margin-top: 0; }
+#amount-display { cursor: pointer; }
+.multi-btn { border: 1px solid var(--line-2); background: var(--bg-3); color: var(--lime); border-radius: 12px; padding: 0 12px; height: 40px; font-weight: 800; font-size: 13px; flex: 0 0 auto; }
+/* ---------- roda de hora e minuto ---------- */
+.wheels { position: relative; display: flex; align-items: flex-start; justify-content: center; gap: 8px; padding: 4px 0; }
+.wh-col { display: grid; justify-items: center; gap: 4px; width: 96px; }
+.wh-col small { font-size: 11.5px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .07em; }
+.wheel { height: 220px; width: 100%; overflow-y: auto; scroll-snap-type: y mandatory; scrollbar-width: none; padding: 88px 0; box-sizing: border-box; overscroll-behavior: contain; touch-action: pan-y;
+  -webkit-mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent); mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent); position: relative; z-index: 1; }
+.wheel::-webkit-scrollbar { display: none; }
+.wh-i { height: 44px; display: grid; place-items: center; scroll-snap-align: center; font-size: 22px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; transition: color .12s, transform .12s; }
+.wh-i.sel { color: var(--text); font-size: 30px; font-weight: 800; }
+.wh-band { position: absolute; left: 50%; transform: translateX(-50%); width: 232px; height: 44px; top: calc(4px + 19px + 88px); border-radius: 14px; background: rgba(var(--accent-rgb), .12); border: 1px solid rgba(var(--accent-rgb), .35); pointer-events: none; }
+.wh-sep { font-size: 30px; align-self: center; margin-top: 20px; }
+/* ---------- vários lançamentos ---------- */
+.multi-common { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 10px; align-items: end; }
+.multi-common select { min-height: 48px; }
+.multi-rows { display: grid; gap: 10px; }
+.mr { display: grid; grid-template-columns: minmax(0, 1fr) 104px 36px; gap: 6px; padding: 10px; border-radius: 16px; background: var(--bg-3); }
+.mr input { min-height: 44px !important; font-size: 15.5px !important; }
+.mr .mr-val { text-align: right; font-weight: 700; }
+.mr .mr-cat { grid-column: 1 / -1; min-height: 40px; font-size: 14px; }
+.mr .it-rm { align-self: center; }
+.multi-total { display: flex; align-items: baseline; justify-content: space-between; font-size: 14px; color: var(--muted); padding: 0 2px; }
+.multi-total b { font-size: 18px; color: var(--out); font-variant-numeric: tabular-nums; }
+.multi-total b.in { color: var(--in); }

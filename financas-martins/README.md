@@ -71,7 +71,12 @@ Diferenças em relação ao Android:
   Esse valor soma no saldo, mas não conta como renda. Em qualquer saldo do dia a dia também há
   **"Ajustar para o saldo real"** (digita o que o app do banco/VR mostra). Tocar num dia ajustado desfaz.
 - **Data e hora no visual do app** (sem a roda do Android): atalhos Hoje/Ontem/Anteontem e
-  calendário do mês; hora em grade (hora + minutos de 5 em 5, ajuste de 1 minuto, "Agora").
+  calendário do mês; hora em duas rodas que rolam para cima e para baixo (hora 00–23, minuto 00–59),
+  com atalhos Agora, Manhã, Almoço e Noite.
+- **Vários lançamentos de uma vez**: botão "Vários" na janela de lançamento. Mesma data e conta para
+  todos; cada linha tem nome, valor e categoria (adivinhada pelo nome). Enter pula para o próximo campo.
+- **Teclado do valor sempre à vista**: fica preso embaixo da janela junto com o Salvar; some enquanto o
+  teclado do celular está aberto (nome, itens) e volta sozinho ao fechar.
 - **Registro manual** com teclado numérico próprio: valor, descrição, categoria e conta. Dia e hora
   são anotados sozinhos.
 - **Início**: patrimônio total, cartões de cada conta (toque para filtrar), destaques, e gráficos:
