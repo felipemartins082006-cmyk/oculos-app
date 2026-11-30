@@ -1142,7 +1142,7 @@
     if (!has) return;
     const sum = itemsSum();
     sheet.amt = sum ? money2(sum) : '';
-    $('#amount-text').textContent = amountText();
+    syncAmount();
     $('#items-total').innerHTML = `<span>${sheet.items.length} ${sheet.items.length === 1 ? 'item' : 'itens'}</span><b>Total ${fmt(sum)}</b>`;
   }
   $('#items-add').addEventListener('click', () => {
@@ -1160,7 +1160,7 @@
     const b = e.target.closest('.it-rm'); if (!b) return;
     sheet.items.splice(+b.closest('.item-row').dataset.i, 1);
     if (!sheet.items.length) sheet.amt = '';
-    renderItems(); $('#amount-text').textContent = amountText();
+    renderItems(); syncAmount();
   });
   const PAY_KEY = () => spaceKey(spaces.active) + ':pay';
   const lastPay = () => { try { return JSON.parse(localStorage.getItem(PAY_KEY())) || {}; } catch (e) { return {}; } };
@@ -1173,6 +1173,32 @@
     const remembered = lastPay().banks?.[m.id];
     sheet.bank = list.find(b => b.id === remembered)?.id || list[0]?.id || (m.bank === 'dinheiro' ? '__new' : null);
   }
+  // o valor é digitado com o teclado do próprio celular (numérico)
+  function syncAmount() {
+    const inp = $('#amount-input'), has = sheet.items.length > 0;
+    inp.readOnly = has;
+    if (document.activeElement !== inp || has) inp.value = sheet.amt || '';
+    fitAmount();
+    $('#amount-text').textContent = amountText();
+  }
+  // o campo cresce junto com o número, para o "R$" ficar colado no valor
+  let amtMeter = null;
+  const fitAmount = () => {
+    const inp = $('#amount-input'), cs = getComputedStyle(inp);
+    if (!amtMeter) { amtMeter = document.createElement('span'); amtMeter.setAttribute('aria-hidden', 'true'); amtMeter.style.cssText = 'position:absolute;left:-9999px;top:0;white-space:pre;visibility:hidden'; document.body.append(amtMeter); }
+    for (const k of ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'letterSpacing', 'fontVariantNumeric']) amtMeter.style[k] = cs[k];
+    amtMeter.textContent = inp.value || inp.placeholder || '0';
+    inp.style.width = `${Math.ceil(amtMeter.getBoundingClientRect().width) + 6}px`;
+  };
+  $('#amount-input').addEventListener('input', e => {
+    let v = e.target.value.replace(/\./g, ',').replace(/[^\d,]/g, '');
+    const i = v.indexOf(','); if (i >= 0) v = v.slice(0, i + 1) + v.slice(i + 1).replace(/,/g, '').slice(0, 2);
+    v = v.replace(/^0+(?=\d)/, '');
+    if (v.split(',')[0].length > 9) v = v.slice(0, 9) + (i >= 0 ? v.slice(v.indexOf(',')) : '');
+    if (v !== e.target.value) e.target.value = v;
+    sheet.amt = v; fitAmount();
+  });
+  $('#amount-input').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#tx-desc').focus(); } });
   function amountText() {
     if (!sheet.amt) return '0';
     const [i, d] = sheet.amt.split(',');
@@ -1207,12 +1233,14 @@
     $('#tx-off').textContent = tx?.off ? 'Ligar' : 'Desligar';
     syncSheet();
     $('#tx-sheet').classList.remove('hidden'); $('#sheet-backdrop').classList.remove('hidden');
+    // lançamento novo: o teclado numérico do celular já abre no valor
+    if (!tx) { const inp = $('#amount-input'); inp.focus({ preventScroll: true }); try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) { /* */ } }
   }
   function syncSheet() {
     const f = $('#tx-sheet');
     f.classList.toggle('is-in', sheet.type === 'in'); f.classList.toggle('is-out', sheet.type === 'out');
     $$('#tx-sheet .seg button').forEach(b => b.classList.toggle('active', b.dataset.type === sheet.type));
-    $('#amount-text').textContent = amountText();
+    syncAmount();
     const acctType = bankById(sheet.bank)?.type;
     if (!sheet.catTouched) {
       const d = $('#tx-desc').value;
@@ -1257,12 +1285,12 @@
     $('#when-text').textContent = sheet.autoWhen ? `Hoje, ${nowTime()} · anotado automaticamente` : `${d ? dayLabel(d) : ''}${t ? ', ' + t : ''}`;
   }
   // o teclado do valor fica preso embaixo da janela; some enquanto o teclado do celular estiver aberto
-  const kpShow = on => { $('#tx-dock').classList.toggle('kp-off', !on); };
+  const kpShow = () => {};
   $('#tx-sheet').addEventListener('focusin', e => { if (e.target.matches('input, textarea')) kpShow(false); });
   // saiu do campo (fechou o teclado do celular): o teclado do valor volta sozinho
   $('#tx-sheet').addEventListener('focusout', () => setTimeout(() => { if (!$('#tx-sheet').contains(document.activeElement) || !document.activeElement.matches('input, textarea')) kpShow(true); }, 60));
   $('#tx-desc').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
-  $('#amount-display').addEventListener('click', () => { document.activeElement?.blur?.(); kpShow(true); $('#tx-sheet').scrollTo({ top: 0, behavior: 'smooth' }); });
+  $('#amount-display').addEventListener('click', () => { if (!sheet.items.length) $('#amount-input').focus(); });
   $('#kp-show').addEventListener('click', () => { document.activeElement?.blur?.(); kpShow(true); });
   $('#keypad').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -1277,7 +1305,7 @@
       else if ((i || '').replace(/^0+/, '').length < 9) a = (a === '0' ? '' : a) + k;
     }
     sheet.amt = a;
-    $('#amount-text').textContent = amountText();
+    syncAmount();
   });
   $('#tx-sheet .seg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; sheet.type = b.dataset.type; if (sheet.cat && !!CAT[sheet.cat].income !== (sheet.type === 'in')) sheet.catTouched = false; syncSheet(); });
   $('#cat-picker').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; sheet.cat = b.dataset.cat; sheet.catTouched = true; syncSheet(); });
@@ -2120,7 +2148,102 @@
     const list = rows.slice(0, 300);
     $('#focus-list').innerHTML = list.length ? list.map((r, i) => { const bb = bankById(r.bank); return `<button type="button" class="tx focus-row ${r.fut ? 'fut' : ''}" data-fi="${i}">${tile(r.cat)}<div class="t"><div class="d">${esc(r.desc)}</div><div class="m">${shortDate(r.date)}${r.time ? ' · ' + r.time : ''} · ${esc(CAT[r.cat]?.name || '')}${f.kind !== 'bank' && bb ? ' · ' + esc(bankBrickName(bb)) : ''}${r.fut ? ' · a vencer' : ''}</div></div><div class="a ${r.amount > 0 ? 'in' : 'out'}">${r.amount > 0 ? '+' : '−'} ${fmt(Math.abs(r.amount))}</div></button>`; }).join('') : `<p class="muted-note">Nada em ${mLong(f.month).toLowerCase()}.</p>`;
     $('#focus-list').onclick = e => { const el = e.target.closest('[data-fi]'); if (el) list[+el.dataset.fi]?.open?.(); };
+    renderRecon();
   }
+  // ----- conferir com o banco: o que está no app × o que o banco mostra -----
+  const reconOf = (bankId, k) => db.recon?.[bankId]?.[k] || null;
+  function appValueFor(b, k) {
+    const isCard = b.type === 'credito';
+    const all = db.txs.concat(virtualParcels(), virtualSubs()).filter(t => !t.off && t.bank === b.id);
+    if (isCard) return r2(all.filter(t => t.date.slice(0, 7) === k && t.amount < 0 && !isNeutral(t)).reduce((a, t) => a - t.amount, 0));
+    const end = k === todayStr().slice(0, 7) ? todayStr() : `${k}-${pad(dimOf(k + '-01'))}`;
+    return r2((+b.initial || 0) + all.filter(t => t.date <= end).reduce((a, t) => a + t.amount, 0));
+  }
+  // compara item a item (mesmo valor, até 3 dias de diferença)
+  function reconDiff(b, k, items) {
+    const isCard = b.type === 'credito';
+    const app = db.txs.concat(virtualParcels(), virtualSubs()).filter(t => !t.off && t.bank === b.id && t.date.slice(0, 7) === k && (isCard ? t.amount < 0 && !isNeutral(t) : true));
+    const used = new Set(), onlyBank = [];
+    for (const it of items) {
+      const j = app.findIndex((t, i) => !used.has(i) && Math.abs(Math.abs(t.amount) - Math.abs(it.amount)) < 0.005 && Math.sign(t.amount) === Math.sign(it.amount) && Math.abs(pd(t.date) - pd(it.date)) <= 3 * 86400000);
+      if (j >= 0) used.add(j); else onlyBank.push(it);
+    }
+    return { onlyBank, onlyApp: app.filter((_, i) => !used.has(i)) };
+  }
+  function renderRecon() {
+    const f = focus, el = $('#focus-recon');
+    if (!f || f.kind !== 'bank') { el.innerHTML = ''; return; }
+    const b = bankById(f.id); if (!b) { el.innerHTML = ''; return; }
+    const isCard = b.type === 'credito', what = isCard ? 'a fatura' : 'o saldo', k = f.month;
+    const r = reconOf(b.id, k), appV = appValueFor(b, k);
+    if (!r) {
+      el.innerHTML = `<div class="recon empty"><div class="grow"><b>Conferir com o banco</b><small>O ${isCard ? 'valor da fatura' : 'saldo'} no app do banco está diferente? Digite quanto o banco mostra ou anexe ${isCard ? 'a fatura' : 'o extrato'}: a diferença aparece em tijolinhos.</small></div>
+        <div class="recon-btns"><button type="button" class="ghost small" data-rc="type">Digitar valor do banco</button><button type="button" class="cta small" data-rc="file">Anexar ${isCard ? 'fatura' : 'extrato'}</button></div></div>`;
+      return;
+    }
+    const bankV = r2(r.v), diff = r2(bankV - appV), max = Math.max(appV, bankV, 1), H = 150, h = v => Math.max(v > 0 ? 8 : 0, Math.round(Math.abs(v) / max * H));
+    const ok = Math.abs(diff) < 0.01;
+    const lower = Math.min(appV, bankV);
+    const col = (label, v, isBank) => `<div class="rc-col"><div class="rc-stack" style="height:${H}px">
+        <div class="rc-base ${isBank ? 'bank' : 'app'}" style="height:${h(lower)}px"></div>
+        ${!ok && v > lower ? `<div class="rc-diff ${diff > 0 ? 'more' : 'less'}" style="height:${Math.max(24, h(v - lower))}px"><span>+${fmt(Math.abs(diff))}</span></div>` : ''}
+      </div><b>${fmt(v)}</b><small>${label}</small></div>`;
+    const d = r.items ? reconDiff(b, k, r.items) : null;
+    const listHtml = (arr, title, cls) => arr.length ? `<details class="rc-list ${cls}"><summary>${title} <b>${arr.length}</b> · ${fmt(arr.reduce((a, t) => a + Math.abs(t.amount), 0))}</summary>${arr.slice(0, 60).map(t => `<div class="rc-it"><span>${shortDate(t.date)} · ${esc(t.desc)}</span><b>${t.amount > 0 ? '+' : '−'} ${fmt(Math.abs(t.amount))}</b></div>`).join('')}</details>` : '';
+    el.innerHTML = `<div class="recon">
+      <div class="rc-head"><b>Conferência com o banco</b><small>${r.file ? `fatura anexada: ${esc(r.file)}` : 'valor digitado por você'} · ${fmtWhen(r.at)}</small></div>
+      <div class="rc-cols">${col(`no app (${isCard ? 'fatura' : 'saldo'})`, appV, false)}${col(`no banco`, bankV, true)}</div>
+      <p class="rc-msg ${ok ? 'ok' : diff > 0 ? 'more' : 'less'}">${ok ? 'Bateu: o app e o banco mostram o mesmo valor.'
+        : diff > 0 ? `O banco mostra <b>${fmt(diff)}</b> a mais${isCard ? ': há gastos na fatura que ainda não estão no app' : ''}.`
+        : `O app mostra <b>${fmt(-diff)}</b> a mais que o banco${isCard ? ': há lançamentos no app que não estão na fatura (ou ainda vão entrar)' : ''}.`}</p>
+      ${d ? listHtml(d.onlyBank, 'No banco e não no app', 'more') + listHtml(d.onlyApp, 'No app e não no banco', 'less') : ''}
+      ${d && d.onlyBank.length ? `<button type="button" class="cta small" data-rc="add">Lançar no app os ${d.onlyBank.length} que faltam</button>` : ''}
+      <div class="recon-btns"><button type="button" class="ghost small" data-rc="type">Mudar valor</button><button type="button" class="ghost small" data-rc="file">Anexar ${isCard ? 'fatura' : 'extrato'}</button><button type="button" class="ghost small danger" data-rc="del">Apagar</button></div>
+    </div>`;
+  }
+  async function reconAction(act) {
+    const b = bankById(focus?.id); if (!b) return;
+    const isCard = b.type === 'credito', k = focus.month;
+    db.recon ||= {}; db.recon[b.id] ||= {};
+    if (act === 'type') {
+      const cur = reconOf(b.id, k);
+      const v = await openDlg({ title: isCard ? `Fatura de ${mLong(k).toLowerCase()} no banco` : `Saldo no banco`, text: isCard ? 'Quanto o app do banco mostra de fatura neste mês?' : `Quanto o app do banco mostra de saldo${k === todayStr().slice(0, 7) ? ' agora' : ` no fim de ${mLong(k).toLowerCase()}`}?`, icon: 'bank', ok: 'Conferir', input: { value: cur ? (+cur.v).toFixed(2).replace('.', ',') : '', placeholder: '0,00', mode: 'decimal' } });
+      if (typeof v !== 'string') return;
+      const n = Parsers.parseAmount(v); if (!isFinite(n)) { toast('Valor inválido'); return; }
+      db.recon[b.id][k] = { v: isCard ? Math.abs(n) : n, at: new Date().toISOString(), ...(cur?.items ? { items: cur.items, file: cur.file } : {}) };
+      save(); renderFocus(); return;
+    }
+    if (act === 'del') { delete db.recon[b.id][k]; save(); renderFocus(); toast('Conferência apagada'); return; }
+    if (act === 'file') { $('#recon-file').click(); return; }
+    if (act === 'add') {
+      const r = reconOf(b.id, k); if (!r?.items) return;
+      const { onlyBank } = reconDiff(b, k, r.items);
+      for (const t of onlyBank) db.txs.push({ id: uid(), date: t.date, time: null, amount: t.amount, desc: t.desc, cat: guessCat(t.desc, t.amount, b.type), bank: b.id, source: 'import', file: r.file, createdAt: new Date().toISOString() });
+      save(); render(); renderFocus(); toast(`${onlyBank.length} lançamento${onlyBank.length > 1 ? 's' : ''} incluído${onlyBank.length > 1 ? 's' : ''} no app`);
+    }
+  }
+  $('#focus-recon').addEventListener('click', e => { const b = e.target.closest('[data-rc]'); if (b) reconAction(b.dataset.rc); });
+  $('#recon-file').addEventListener('change', async e => {
+    const f = e.target.files[0]; e.target.value = ''; const b = bankById(focus?.id); if (!f || !b) return;
+    const isCard = b.type === 'credito', k = focus.month;
+    toast('Lendo o arquivo…');
+    let res;
+    try { res = await Parsers.parseFile(f, { accountType: b.type, askPassword: (fname, retry) => askText({ title: retry ? 'Senha incorreta' : 'PDF com senha', icon: 'file', ok: 'Abrir', text: `“${fname}” está protegido. Em muitos bancos a senha são números do CPF.`, input: { type: 'password', placeholder: 'Senha do PDF' } }) }); }
+    catch (err) { toast('Não consegui ler esse arquivo. Digite o valor do banco.'); return; }
+    const items = (res?.transactions || []).map(t => ({ date: t.date, desc: t.description, amount: Math.round(t.amount * 100) / 100 }));
+    if (!items.length && res?.balance == null) { toast('Não achei lançamentos nesse arquivo. Digite o valor do banco.'); return; }
+    // fatura: soma das compras (sem pagamentos); conta: o saldo do extrato, se ele tiver
+    let v = isCard ? r2(items.filter(t => t.amount < 0 && !/pagamento|pgto/i.test(t.desc)).reduce((a, t) => a - t.amount, 0)) : (res.balance != null ? +res.balance : null);
+    if (v == null) {
+      const typed = await openDlg({ title: 'Saldo no banco', text: `Li ${items.length} lançamentos, mas o extrato não traz o saldo. Quanto o banco mostra?`, icon: 'bank', ok: 'Conferir', input: { placeholder: '0,00', mode: 'decimal' } });
+      if (typeof typed !== 'string') return; v = Parsers.parseAmount(typed); if (!isFinite(v)) return;
+    }
+    const inMonth = items.filter(t => t.date.slice(0, 7) === k);
+    db.recon ||= {}; db.recon[b.id] ||= {};
+    db.recon[b.id][k] = { v: r2(v), at: new Date().toISOString(), file: f.name, items: isCard ? items : inMonth };
+    save(); renderFocus();
+    toast(`Fatura lida: ${items.length} itens, ${fmt(v)}`);
+  });
   $('#focus-close').addEventListener('click', closeFocus);
   $('#focus-backdrop').addEventListener('click', closeFocus);
   $('#focus-sheet').addEventListener('click', e => {
@@ -3732,6 +3855,44 @@
     inp.dispatchEvent(new Event('input', { bubbles: true }));
     inp.dispatchEvent(new Event('change', { bubbles: true }));
   });
+
+  /* =================== listas de escolha no visual do app ===================
+     Toda <select> vira um botão que abre as opções no seletor do próprio app (nada da janela do Android). */
+  const selTitle = sel => sel.getAttribute('aria-label') || sel.closest('label')?.childNodes[0]?.textContent?.trim() || sel.closest('.flbl')?.childNodes[0]?.textContent?.trim() || 'Escolha uma opção';
+  function syncSelBtn(sel) {
+    const b = sel._selBtn; if (!b) return;
+    const o = sel.options[sel.selectedIndex];
+    const v = o?.value || '';
+    const ic = CAT[v] ? tile(v) : bankById(v) ? mono(bankById(v)) : '';
+    b.innerHTML = `${ic}<span>${esc(o ? o.textContent : 'Escolher')}</span><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>`;
+    b.disabled = sel.disabled;
+  }
+  function enhanceSelect(sel) {
+    if (sel._selBtn || sel.dataset.native) return;
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'sel-btn' + (sel.className ? ' ' + sel.className : '');
+    sel._selBtn = b; sel.classList.add('sel-hidden'); sel.after(b);
+    b.addEventListener('click', async e => {
+      e.preventDefault(); e.stopPropagation();
+      const opts = [...sel.options].map(o => ({ id: o.value, label: o.textContent, html: CAT[o.value] ? tile(o.value) : bankById(o.value) ? mono(bankById(o.value)) : '' }));
+      const v = await pickChoice(selTitle(sel), opts, sel.value);
+      if (v == null || v === sel.value) return;
+      sel.value = v; syncSelBtn(sel);
+      sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    new MutationObserver(() => syncSelBtn(sel)).observe(sel, { childList: true, subtree: true, attributes: true });
+    syncSelBtn(sel);
+  }
+  // quando o código troca o valor (sel.value = …), o botão acompanha
+  (() => {
+    const d = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+    Object.defineProperty(HTMLSelectElement.prototype, 'value', { configurable: true, get() { return d.get.call(this); }, set(v) { d.set.call(this, v); if (this._selBtn) syncSelBtn(this); } });
+    const di = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'selectedIndex');
+    Object.defineProperty(HTMLSelectElement.prototype, 'selectedIndex', { configurable: true, get() { return di.get.call(this); }, set(v) { di.set.call(this, v); if (this._selBtn) syncSelBtn(this); } });
+  })();
+  $$('select').forEach(enhanceSelect);
+  new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) { if (n.nodeType !== 1) continue; if (n.tagName === 'SELECT') enhanceSelect(n); else n.querySelectorAll?.('select').forEach(enhanceSelect); } })
+    .observe(document.body, { childList: true, subtree: true });
 
   /* =================== fichas: tocar para ver e editar =================== */
   let infoRefresh = null;

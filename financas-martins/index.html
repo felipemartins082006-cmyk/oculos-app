@@ -462,7 +462,7 @@
     <button type="button" class="multi-btn" id="multi-open">Vários</button>
     <button type="button" class="icon-x" id="tx-cancel" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </div>
-  <div class="amount" id="amount-display"><small>R$</small><span id="amount-text">0</span></div>
+  <label class="amount" id="amount-display"><small>R$</small><input id="amount-input" inputmode="decimal" enterkeyhint="next" autocomplete="off" placeholder="0" aria-label="Valor"><span id="amount-text" hidden>0</span></label>
   <div class="fs">
     <div class="name-line">
       <input id="tx-desc" placeholder="Nome: almoço, Uber, mercado…" aria-label="Nome do lançamento" maxlength="140">
@@ -731,6 +731,8 @@
     <button type="button" class="icon-x" id="focus-close" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div class="focus-month"><button type="button" class="cal-nav" data-fm="-1" aria-label="Mês anterior">‹</button><b id="focus-month"></b><button type="button" class="cal-nav" data-fm="1" aria-label="Próximo mês">›</button></div>
   <div class="focus-tot" id="focus-tot"></div>
+  <div id="focus-recon"></div>
+  <input type="file" id="recon-file" hidden>
   <div class="focus-chips" id="focus-chips"></div>
   <div class="focus-list" id="focus-list"></div>
 </div>

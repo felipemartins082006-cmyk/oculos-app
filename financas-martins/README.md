@@ -106,14 +106,20 @@ Diferenças em relação ao Android:
   Inter…); tocar num bloco e em "Ver só isso" abre só aquela fatura/conta/categoria (ou só as parcelas, só as
   assinaturas), com troca de mês, divisão por categoria e a lista dos itens, sem ir para o Extrato. Na ficha de
   uma conta do Início, "Ver só esta conta/fatura" faz o mesmo.
+- **Conferir com o banco** (em "Ver só esta fatura/conta"): digite quanto o banco mostra (fatura do mês no
+  cartão, saldo na conta) ou anexe a fatura/extrato (PDF, CSV, OFX, Excel). Dois tijolinhos lado a lado — no app
+  × no banco — com a diferença destacada; com o arquivo anexado, o app lista o que está no banco e não no app
+  (e lança com um toque) e o que está no app e não no banco.
 - **Restaurar juntando**: ao restaurar dá para escolher "Juntar com o que já tenho" (só acrescenta o que falta,
   sem apagar nem duplicar) ou "Substituir tudo". Na aba Assinaturas há "Trazer assinaturas de um backup", e as
   encontradas no extrato têm "Acompanhar todas".
 - **O que mostrar** (Mais): esconder os blocos, o gráfico "Saldo em conta no tempo" e a aba Patrimônio.
 - **Vários lançamentos de uma vez**: botão "Vários" na janela de lançamento. Mesma data e conta para
   todos; cada linha tem nome, valor e categoria (adivinhada pelo nome). Enter pula para o próximo campo.
-- **Teclado do valor sempre à vista**: fica preso embaixo da janela junto com o Salvar; some enquanto o
-  teclado do celular está aberto (nome, itens) e volta sozinho ao fechar.
+- **Valor com o teclado do celular**: ao tocar no "+", o teclado numérico do próprio celular já abre no valor
+  (ponto ou vírgula viram centavos; Enter pula para o nome). O botão Salvar fica preso embaixo da janela.
+- **Escolhas no visual do app**: toda lista de opções (conta, cartão, categoria…) abre no seletor do app, com
+  ícones, em vez da janela do Android.
 - **Registro manual** com teclado numérico próprio: valor, descrição, categoria e conta. Dia e hora
   são anotados sozinhos.
 - **Início**: patrimônio total, cartões de cada conta (toque para filtrar), destaques, e gráficos:
