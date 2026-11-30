@@ -2036,7 +2036,7 @@
     return !(parcParse(t) || (pKeys.size && pKeys.has(parcKeyOf(t))) || (sKeys.size && sKeys.has(`${norm(merchant(t.desc))}|${t.bank}`)));
   }
   const bankBrickName = b => !b ? 'Sem conta' : b.type === 'credito' ? `Fatura ${b.name}` : b.type === 'dinheiro' ? 'Dinheiro' : acctLabel(b);
-  let pillarScope = 'cash';
+  let pillarScope = 'cash', pillarHistSel = null, pillarHistOpen = false;
   /* ----- fatura do cartão: aberta desde o último pagamento/fechamento ----- */
   const cardCfg = id => (db.cards || {})[id] || { paid: [] };
   function lastClosing(id, ref = todayStr()) {
@@ -2106,7 +2106,7 @@
       const k = addMonths(todayStr().slice(0, 7), -i);
       const P = pillarData(k, 'month', scope, 'cat');
       if (!P.hasIncome && !P.used) continue;
-      out.push({ k, free: P.free, used: P.used, fixed: P.fixedV, have: P.have });
+      out.push({ k, free: P.free, used: P.used, fixed: P.fixedV, parc: P.fixed.find(x => x.id === 'parc')?.v || 0, subs: P.fixed.find(x => x.id === 'subs')?.v || 0, have: P.have, dim: P.dim });
     }
     return out;
   }
@@ -2255,7 +2255,10 @@
       : pct >= 85 ? `Atenção: já usou <b>${pct}%</b> do livre. Sobram <b>${fmt(-over)}</b>.`
       : `Usou <b>${pct}%</b> do livre. Ainda sobram <b class="pos">${fmt(-over)}</b> ${per}.`;
     const hist = pillarHistory(P.vr ? 'vr' : 'cash');
-    const hmax = Math.max(1, ...hist.map(h => Math.max(h.free, h.used)));
+    // histórico em pares de tijolinhos (você tem × saiu), todos os meses na mesma régua; no modo Dia, média por dia
+    const hd = P.day, hv = (h, v) => hd ? r2(v / h.dim) : v;
+    const HH = 110, hmax = Math.max(1, ...hist.map(h => hv(h, Math.max(h.have, h.fixed + h.used))));
+    const histSel = hist.find(h => h.k === pillarHistSel);
     const trend = hist.length >= 2 ? (() => { const a = hist[hist.length - 2], z = hist[hist.length - 1]; const pa = a.free ? a.used / a.free : 0, pz = z.free ? z.used / z.free : 0; return pz < pa ? `<span class="pos">usando ${Math.round((pa - pz) * 100)} pontos a menos que no mês passado</span>` : pz > pa ? `<span class="neg">usando ${Math.round((pz - pa) * 100)} pontos a mais que no mês passado</span>` : 'igual ao mês passado'; })() : '';
     el.innerHTML = `<div class="card-head"><div><h3>Seu ${P.day ? 'dia' : 'mês'} em blocos</h3><p>Toque num bloco para ver o valor.</p></div>
         <div class="pl-segs">
@@ -2279,10 +2282,20 @@
         : pillarSel === 'have' ? `<i style="background:var(--in)"></i><span><b>Livre</b> · ${fmt(P.free)}<small>${fmt(P.have)} ${P.vr ? 'do VR' : 'de renda livre'}${P.fixedV ? ` − ${fmt(P.fixedV)} de parcelas e assinaturas` : ''}${P.day ? ` (÷ ${P.dim} dias)` : ''}</small></span>` : `<span>${status}</span>`}</div>
       <div class="pl-legend">${all.map(b => `<button type="button" data-pb="${b.id}" class="${pillarSel === b.id ? 'on' : ''} ${P.fixed.includes(b) ? 'fx' : ''}"><i style="background:${b.color}"></i>${esc(b.name)} <b>${fmt(b.v)}</b></button>`).join('')}
         ${P.paidInfo.map(x => `<button type="button" class="paid" data-only="bank:${x.id}"><i style="background:var(--in)"></i>✓ ${esc(x.name)} paga em ${shortDate(x.at)} <b>${fmt(x.total)}</b></button>`).join('')}</div>
-      ${hist.length > 1 ? `<details class="pl-hist"><summary>Histórico dos blocos <small>${trend}</small></summary>
-        ${hist.map(h => { const p = h.free ? Math.round(h.used / h.free * 100) : 0; return `<div class="ph-line"><span class="ph-m">${mShort(h.k)}</span><div class="ph-bars"><i class="ph-free" style="width:${Math.round(h.free / hmax * 100)}%"></i><i class="ph-used ${h.used > h.free ? 'over' : ''}" style="width:${Math.round(h.used / hmax * 100)}%"></i></div><span class="ph-p ${p > 100 ? 'neg' : p >= 85 ? 'warn' : 'pos'}">${p}%</span></div>`; }).join('')}
-        <p class="ph-leg"><i class="ph-free"></i> livre <i class="ph-used"></i> gastou · % = quanto do livre foi usado</p></details>` : ''}`;
+      ${hist.length > 1 ? `<details class="pl-hist" ${pillarHistOpen ? 'open' : ''}><summary>Histórico dos blocos${hd ? ' (média por dia)' : ''} <small>${trend}</small></summary>
+        <div class="hb-row">${hist.map(h => {
+          const L = stackPx([hv(h, h.parc), hv(h, h.subs), hv(h, h.free)], hmax, HH), R = stackPx([hv(h, h.parc), hv(h, h.subs), hv(h, h.used)], hmax, HH);
+          const over = h.used > h.free, p = h.free ? Math.round(h.used / h.free * 100) : 0;
+          const col = (px, top, cls) => `<div class="hb-col">${px[0] ? `<i class="hb-fx" style="height:${px[0]}px;background:#ffb84d"></i>` : ''}${px[1] ? `<i class="hb-fx" style="height:${px[1]}px;background:#c084fc"></i>` : ''}${px[2] ? `<i class="${cls}" style="height:${px[2]}px"></i>` : ''}</div>`;
+          return `<button type="button" class="hb-m ${pillarHistSel === h.k ? 'on' : ''} ${h.k === todayStr().slice(0, 7) ? 'now' : ''}" data-hm="${h.k}">
+            <div class="hb-pair" style="height:${HH}px">${col(L, 0, 'hb-free')}${col(R, 0, over ? 'hb-used over' : 'hb-used')}</div>
+            <span>${mShort(h.k)}</span><b class="${p > 100 ? 'neg' : p >= 85 ? 'warn' : 'pos'}">${p}%</b></button>`;
+        }).join('')}</div>
+        <p class="hb-info">${histSel ? `<b>${mLong(histSel.k)}</b>: você tinha ${fmt(hv(histSel, histSel.have))}${hd ? '/dia' : ''} (${fmt(hv(histSel, histSel.fixed))} de fixos + ${fmt(hv(histSel, histSel.free))} livres) e saiu ${fmt(hv(histSel, histSel.fixed + histSel.used))}${hd ? '/dia' : ''}. Usou ${histSel.free ? Math.round(histSel.used / histSel.free * 100) : 0}% do livre.` : 'Em cada mês: à esquerda o que você tinha, à direita o que saiu. Toque num mês.'}</p>
+        <p class="ph-leg"><i style="background:#ffb84d"></i>parcelas <i style="background:#c084fc"></i>assinaturas <i class="hb-free"></i>livre <i class="hb-used"></i>consumo · % = quanto do livre foi usado</p></details>` : ''}`;
     el.onclick = e => {
+      const hm = e.target.closest('[data-hm]'); if (hm) { pillarHistSel = pillarHistSel === hm.dataset.hm ? null : hm.dataset.hm; pillarHistOpen = true; renderPillar(); return; }
+      if (e.target.closest('.pl-hist > summary')) { setTimeout(() => { pillarHistOpen = !!el.querySelector('.pl-hist')?.open; }, 0); return; }
       const sc = e.target.closest('[data-ps]'); if (sc) { pillarScope = sc.dataset.ps; pillarSel = null; renderPillar(); return; }
       const m = e.target.closest('[data-pm]'); if (m) { pillarMode = m.dataset.pm; pillarSel = null; renderPillar(); return; }
       const g = e.target.closest('[data-pg]'); if (g) { pillarGroup = g.dataset.pg; pillarSel = null; renderPillar(); return; }

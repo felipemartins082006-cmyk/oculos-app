@@ -111,7 +111,8 @@ Diferenças em relação ao Android:
   ou "Tudo certo". Tocar numa etiqueta mostra quanto dá para gastar por dia até o fim do mês.
 - **Blocos 4.1**: botão **Dinheiro / VR** (cada um com seus tijolinhos). No dinheiro, a pilastra "Você tem" já
   mostra as parcelas e assinaturas **cortadas** (tijolos listrados) e o que sobra **livre**; ao lado, o consumo,
-  com a linha "livre". **Histórico dos blocos**: últimos meses com livre × gastou e se você está melhorando.
+  com a linha "livre". **Histórico dos blocos**: um par de tijolinhos por mês (você tinha × saiu, com parcelas e assinaturas
+  listradas embaixo), todos na mesma régua; no modo Dia, a média por dia de cada mês. Tocar num mês mostra os valores.
 - **Fatura paga**: na tela "só esta fatura", o cartão mostra a **fatura aberta** (desde quando, quanto, tijolinhos
   por categoria) e o botão **"✓ Fatura paga"**, que pergunta até quando ela foi (hoje, fim do mês passado, dia do
   fechamento ou uma data) e começa uma nova do zero. Dá para informar o dia de fechamento, desfazer, e ver o

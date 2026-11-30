@@ -25,8 +25,8 @@ android {
     applicationId = "com.martins.financas"
     minSdk = 26
     targetSdk = 36
-    versionCode = 36
-    versionName = "4.5"
+    versionCode = 37
+    versionName = "4.6"
   }
 
   sourceSets { getByName("main") { assets.srcDir(webAssets) } }

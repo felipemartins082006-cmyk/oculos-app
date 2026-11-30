@@ -1287,3 +1287,21 @@ details.more .when { justify-content: flex-start; }
 .pillar-wrap { grid-template-columns: 136px 136px; }
 .pillar-wrap > .pl-limit { left: calc(50% - 150px); right: calc(50% - 150px); }
 .pillar-wrap > small { font-size: 12px; }
+
+/* ---------- histórico em pares de tijolinhos ---------- */
+.hb-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; margin-top: 12px; align-items: end; }
+.hb-m { display: grid; justify-items: center; gap: 4px; border: 0; background: none; color: var(--text); padding: 4px 0; border-radius: 10px; }
+.hb-m.on { background: rgba(255, 255, 255, .06); }
+.hb-pair { display: flex; align-items: flex-end; justify-content: center; gap: 3px; width: 100%; border-bottom: 2px solid var(--line-2); }
+.hb-col { display: flex; flex-direction: column-reverse; width: 15px; }
+.hb-col i { display: block; width: 100%; border-radius: 3px; box-shadow: inset 0 1px 0 var(--bg-2); }
+.hb-fx { background-image: repeating-linear-gradient(135deg, rgba(255, 255, 255, .25) 0 3px, transparent 3px 6px) !important; }
+.hb-free, .ph-leg .hb-free { background: linear-gradient(180deg, var(--in), rgba(94, 228, 154, .6)); }
+.hb-used, .ph-leg .hb-used { background: #8fb8ff; }
+.hb-used.over { background: var(--out); }
+.hb-m span { font-size: 11px; font-weight: 700; color: var(--text-2); }
+.hb-m.now span { color: var(--text); }
+.hb-m b { font-size: 11.5px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.hb-m b.pos { color: var(--in); } .hb-m b.warn { color: #ffb84d; } .hb-m b.neg { color: var(--out); }
+.hb-info { margin: 8px 2px 0; font-size: 12.5px; color: var(--text-2); line-height: 1.45; }
+.ph-leg i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
