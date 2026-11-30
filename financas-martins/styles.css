@@ -1079,3 +1079,36 @@ details.more .when { justify-content: flex-start; }
 
 .bk-what { margin-top: 8px; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
 #dlg-text { white-space: pre-line; }
+
+/* ---------- só isso ---------- */
+.focus-sub { display: block; color: var(--muted); font-size: 12.5px; margin: 2px 4px 0; }
+#focus-sheet .sheet-top { align-items: center; }
+#focus-icon .tile, #focus-icon .mono { width: 44px; height: 44px; }
+.focus-month { display: flex; align-items: center; justify-content: space-between; background: var(--bg-3); border-radius: 14px; padding: 4px; }
+.focus-month b { font-size: 15px; }
+.focus-tot { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.focus-tot > div { background: var(--bg-3); border-radius: 14px; padding: 8px 12px; min-width: 0; }
+.focus-tot small { display: block; color: var(--muted); font-size: 11.5px; font-weight: 700; }
+.focus-tot b { font-size: 17px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.focus-tot b.out { color: var(--out); } .focus-tot b.in { color: var(--in); }
+.focus-tot em { font-style: normal; font-size: 11.5px; color: var(--muted); }
+.focus-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.focus-chips:empty { display: none; }
+.focus-chips button { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--bg-2); color: var(--text-2); border-radius: 999px; padding: 6px 10px; font-size: 12px; font-weight: 700; }
+.focus-chips button.on { border-color: var(--lime); color: var(--text); background: rgba(var(--accent-rgb), .08); }
+.focus-chips i { width: 9px; height: 9px; border-radius: 3px; }
+.focus-chips b { color: var(--text); }
+.focus-list { display: grid; gap: 2px; }
+.focus-row { width: 100%; text-align: left; border: 0; background: none; color: var(--text); }
+.focus-row.fut { opacity: .6; }
+.pl-segs { display: grid; gap: 6px; justify-items: end; }
+.pl-only { flex: 0 0 auto; border: 0; background: var(--lime); color: var(--cta-ink); border-radius: 10px; padding: 8px 10px; font-weight: 800; font-size: 12.5px; }
+.pl-detail .grow { min-width: 0; }
+/* ---------- restaurar juntando ---------- */
+.restore-q { margin: 0 2px; color: var(--text-2); font-size: 13.5px; line-height: 1.5; }
+.restore-opt { display: grid; gap: 3px; text-align: left; border: 1px solid var(--line-2); background: var(--bg-3); color: var(--text); border-radius: 16px; padding: 14px; margin-top: 8px; width: 100%; }
+.restore-opt b { font-size: 15px; }
+.restore-opt small { color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+.restore-opt.danger b { color: var(--out); }
+.sub-restore { display: block; text-align: center; margin: -2px 0 10px; }
+.pf-all { width: 100%; min-height: 40px; }

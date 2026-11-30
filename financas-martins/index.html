@@ -210,6 +210,7 @@
       <div class="sec-head"><h3>Suas assinaturas</h3><span class="sec-note" id="subs-count"></span></div>
       <div id="subs-list" class="parc-list"></div>
       <button class="cta" id="sub-new">+ Nova assinatura</button>
+      <label class="ghost small restore sub-restore"><input type="file" id="sub-from-backup" hidden>Trazer assinaturas de um backup</label>
       <details class="more parc-done hidden" id="subs-off"><summary><span>Canceladas / pausadas</span><small id="subs-off-n"></small></summary><div class="more-body parc-list" id="subs-off-list"></div></details>
     </div>
   </section>
@@ -550,10 +551,6 @@
     <div class="payday-row hidden" id="payday-row">Entra inteiro no dia <input id="inc-payday" inputmode="numeric" maxlength="2" value="5" aria-label="Dia do pagamento"> de cada mês</div>
     <p class="inc-preview" id="inc-preview"></p>
     <div class="cycle-box hidden" id="cycle-box">
-      <div class="toggle-row" style="margin-top:0">
-        <div class="grow"><b>Dividir pelos dias que faltam</b><small id="divide-desc"></small></div>
-        <button type="button" class="switch" id="divide-toggle" role="switch" aria-label="Dividir pelos dias que faltam"><i></i></button>
-      </div>
       <div class="toggle-row" id="cycle-toggle-row" style="margin-top:0">
         <div class="grow"><b id="cycle-title">Na recarga, recomeçar pelo saldo real</b><small id="cycle-desc"></small></div>
         <button type="button" class="switch" id="cycle-toggle" role="switch" aria-label="Recomeçar na recarga"><i></i></button>
@@ -725,6 +722,18 @@
     <button type="submit" class="cta" id="multi-save">Salvar</button>
   </div>
 </form>
+
+<!-- Só isso: uma conta, fatura ou categoria, sem o resto -->
+<div class="backdrop hidden" id="focus-backdrop"></div>
+<div class="sheet hidden" id="focus-sheet">
+  <div class="grip"></div>
+  <div class="sheet-top"><span id="focus-icon"></span><div class="grow"><h3 class="sheet-title" id="focus-title"></h3><small class="focus-sub" id="focus-sub"></small></div>
+    <button type="button" class="icon-x" id="focus-close" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="focus-month"><button type="button" class="cal-nav" data-fm="-1" aria-label="Mês anterior">‹</button><b id="focus-month"></b><button type="button" class="cal-nav" data-fm="1" aria-label="Próximo mês">›</button></div>
+  <div class="focus-tot" id="focus-tot"></div>
+  <div class="focus-chips" id="focus-chips"></div>
+  <div class="focus-list" id="focus-list"></div>
+</div>
 
 <!-- Ficha de informação (toque num lançamento ou numa conta) -->
 <div class="backdrop hidden" id="info-backdrop"></div>

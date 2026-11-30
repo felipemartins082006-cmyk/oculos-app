@@ -178,6 +178,8 @@
         b.name = b.name.replace(/\s*\(dinheiro\)\s*/i, '');
       }
     }
+    // v3.9: VR volta a ser "valor do mês ÷ dias do mês", acumulando e podendo ficar negativo
+    if (!d.vrDayV39) { for (const s of d.incomes || []) { if (s.type === 'vr') { delete s.divide; s.cycle = false; } else delete s.divide; } d.vrDayV39 = true; }
     d.version = 2;
     return d;
   }
@@ -328,7 +330,8 @@
   //  'day'  → valor do mês ÷ dias do mês (30/31): entra um pedaço fixo por dia, o que sobra vai acumulando.
   //  'left' → o dinheiro entra inteiro no dia em que cai; cada dia vale o que SOBROU ÷ dias que faltam até a
   //           próxima recarga/pagamento. Gastou mais num dia, os próximos ficam menores; acabou, fica zero.
-  const divideOf = s => s.type === 'invest' ? 'day' : (s.divide || (s.type === 'vr' ? 'left' : 'day'));
+  // todas as rendas diárias: valor do mês ÷ dias do mês (30, 31, 28 ou 29); o saldo acumula e pode ficar negativo
+  const divideOf = () => 'day';
   const leftMode = s => s.mode === 'daily' && divideOf(s) === 'left';
   const payDate = (s, y, m) => { const dim = new Date(y, m + 1, 0).getDate(); return ds(new Date(y, m, Math.min(+s.payday || 1, dim))); };
   function nextPay(s, d) { const x = pd(d); let r = payDate(s, x.getFullYear(), x.getMonth()); if (r <= d) r = payDate(s, x.getFullYear(), x.getMonth() + 1); return r; }
@@ -1992,20 +1995,27 @@
   $('#pocket-backdrop').addEventListener('click', closePocket);
 
   /* ---------- Pilastra: o que você tem para gastar × parcelas + assinaturas + consumo ---------- */
-  let pillarMode = 'month', pillarSel = null;
+  let pillarMode = 'month', pillarSel = null, pillarGroup = 'cat';
+  // o que entra no tijolo de consumo (sem VR, sem parcelas e assinaturas, que têm tijolo próprio)
+  function consumes(t) {
+    if (t.off || t.amount >= 0 || isNeutral(t) || isVRtx(t)) return false;
+    const pKeys = new Set(parcs().map(p => p.src).filter(Boolean)), sKeys = new Set(subs().map(x => x.src).filter(Boolean));
+    return !(parcParse(t) || (pKeys.size && pKeys.has(parcKeyOf(t))) || (sKeys.size && sKeys.has(`${norm(merchant(t.desc))}|${t.bank}`)));
+  }
+  const bankBrickName = b => !b ? 'Sem conta' : b.type === 'credito' ? `Fatura ${b.name}` : b.type === 'dinheiro' ? 'Dinheiro' : acctLabel(b);
   function pillarData() {
     const today = todayStr(), k = today.slice(0, 7), dim = dimOf(today), day = pillarMode === 'day';
     // o que tem para gastar: renda livre (salário − parte do investimento + outras fontes), sem VR e sem rendimentos
     const srcs = incomes().filter(x => x.mode !== 'off' && x.type !== 'vr' && x.type !== 'invest' && x.start <= today && (!x.end || x.end >= today));
     const have = r2(srcs.reduce((a, x) => a + freeMonthly(x), 0));
     // consumo: gastos do mês (ou de hoje), sem VR, sem parcelas/assinaturas (essas têm tijolo próprio)
-    const pKeys = new Set(parcs().map(p => p.src).filter(Boolean)), sKeys = new Set(subs().map(x => x.src).filter(Boolean));
-    const cons = {};
+    const pKeys = new Set(parcs().map(p => p.src).filter(Boolean));
+    const cons = {}, byBank = pillarGroup === 'bank';
     for (const t of db.txs) {
-      if (t.off || t.amount >= 0 || isNeutral(t) || isVRtx(t)) continue;
       if (day ? t.date !== today : t.date.slice(0, 7) !== k) continue;
-      if (parcParse(t) || (pKeys.size && pKeys.has(parcKeyOf(t))) || (sKeys.size && sKeys.has(`${norm(merchant(t.desc))}|${t.bank}`))) continue;
-      cons[t.cat] = r2((cons[t.cat] || 0) - t.amount);
+      if (!consumes(t)) continue;
+      const key = byBank ? `bank:${t.bank || ''}` : t.cat;
+      cons[key] = r2((cons[key] || 0) - t.amount);
     }
     let catList = Object.entries(cons).sort((a, b) => b[1] - a[1]);
     if (catList.length > 6) { const rest = catList.slice(5).reduce((a, [, v]) => a + v, 0); catList = catList.slice(0, 5).concat([['__rest', r2(rest)]]); }
@@ -2017,8 +2027,13 @@
     const bricks = [
       { id: 'parc', name: 'Parcelas', v: r2(parcM / div), color: '#ffb84d', hint: day ? `${fmt(parcM)} no mês ÷ ${dim} dias` : 'cobradas neste mês' },
       { id: 'subs', name: 'Assinaturas', v: r2(subM / div), color: '#c084fc', hint: day ? `${fmt(subM)} no mês ÷ ${dim} dias` : 'cobradas neste mês' },
-      ...catList.map(([c, v]) => ({ id: c, name: c === '__rest' ? 'Outros consumos' : CAT[c]?.name || 'Outros', v, color: c === '__rest' ? '#8a90a2' : CAT[c]?.color || '#8a90a2', hint: day ? 'gasto hoje' : 'gasto neste mês' })),
+      ...catList.map(([c, v]) => {
+        if (c.startsWith('bank:')) { const b = bankById(c.slice(5)); return { id: c, name: bankBrickName(b), v, color: b ? acctColor(b) : '#8a90a2', hint: day ? 'gasto hoje nessa conta' : 'gasto neste mês nessa conta' }; }
+        return { id: c, name: c === '__rest' ? 'Outros consumos' : CAT[c]?.name || 'Outros', v, color: c === '__rest' ? '#8a90a2' : CAT[c]?.color || '#8a90a2', hint: day ? 'gasto hoje' : 'gasto neste mês', rest: c === '__rest' ? catList.slice(5).map(x => x[0]) : null };
+      }),
     ].filter(x => x.v > 0);
+    const rest = Object.keys(cons).filter(c => !catList.slice(0, 5).some(x => x[0] === c));
+    bricks.forEach(b => { if (b.id === '__rest') b.rest = rest; });
     return { have: r2(have / div), used: r2(bricks.reduce((a, x) => a + x.v, 0)), bricks, day, dim, hasIncome: srcs.length > 0 };
   }
   function renderPillar() {
@@ -2035,7 +2050,8 @@
       : pct >= 85 ? `Atenção: já usou <b>${pct}%</b>. Sobram <b>${fmt(-over)}</b>.`
       : `Usou <b>${pct}%</b>. Ainda sobram <b class="pos">${fmt(-over)}</b> ${P.day ? 'hoje' : 'neste mês'}.`;
     el.innerHTML = `<div class="card-head"><div><h3>Seu ${P.day ? 'dia' : 'mês'} em blocos</h3><p>Sem o VR. Toque num bloco para ver o valor.</p></div>
-        <div class="seg small pl-seg"><button type="button" data-pm="month" class="${P.day ? '' : 'active'}">Mês</button><button type="button" data-pm="day" class="${P.day ? 'active' : ''}">Dia</button></div></div>
+        <div class="pl-segs"><div class="seg small pl-seg"><button type="button" data-pm="month" class="${P.day ? '' : 'active'}">Mês</button><button type="button" data-pm="day" class="${P.day ? 'active' : ''}">Dia</button></div>
+        <div class="seg small pl-seg"><button type="button" data-pg="cat" class="${pillarGroup === 'cat' ? 'active' : ''}">Categoria</button><button type="button" data-pg="bank" class="${pillarGroup === 'bank' ? 'active' : ''}">Conta</button></div></div></div>
       <div class="pillar-wrap" style="height:${H + 34}px">
         <div class="pl-col"><div class="pl-stack" style="height:${H}px"><div class="pl-have ${pillarSel === 'have' ? 'on' : ''}" data-pb="have" style="height:${hpx(P.have)}px"><span>${fmt(P.have)}</span></div></div><small>Para gastar</small></div>
         <div class="pl-col"><div class="pl-stack" style="height:${H}px">
@@ -2043,13 +2059,74 @@
             ${P.bricks.map(b => `<div class="pl-brick ${pillarSel === b.id ? 'on' : ''}" data-pb="${b.id}" style="height:${hpx(b.v)}px;background:${b.color}">${hpx(b.v) >= 22 ? `<span>${esc(b.name)}</span>` : ''}</div>`).join('') || '<div class="pl-empty">Nada gasto ainda</div>'}
           </div><small>${fmt(P.used)} usados</small></div>
       </div>
-      <div class="pl-detail">${sel ? `<i style="background:${sel.color}"></i><span><b>${esc(sel.name)}</b> · ${fmt(sel.v)} · ${P.have ? Math.round(sel.v / P.have * 100) + '% do que você tem' : ''}<small>${esc(sel.hint)}</small></span>` : pillarSel === 'have' ? `<i style="background:var(--in)"></i><span><b>Para gastar</b> · ${fmt(P.have)}<small>renda livre ${P.day ? `÷ ${P.dim} dias` : 'do mês'} (sem VR e sem o que vai para investir)</small></span>` : `<span>${status}</span>`}</div>
+      <div class="pl-detail">${sel ? `<i style="background:${sel.color}"></i><span class="grow"><b>${esc(sel.name)}</b> · ${fmt(sel.v)} · ${P.have ? Math.round(sel.v / P.have * 100) + '% do que você tem' : ''}<small>${esc(sel.hint)}</small></span><button type="button" class="pl-only" data-only="${esc(sel.id)}">Ver só isso ›</button>` : pillarSel === 'have' ? `<i style="background:var(--in)"></i><span><b>Para gastar</b> · ${fmt(P.have)}<small>renda livre ${P.day ? `÷ ${P.dim} dias` : 'do mês'} (sem VR e sem o que vai para investir)</small></span>` : `<span>${status}</span>`}</div>
       <div class="pl-legend">${P.bricks.map(b => `<button type="button" data-pb="${b.id}" class="${pillarSel === b.id ? 'on' : ''}"><i style="background:${b.color}"></i>${esc(b.name)} <b>${fmt(b.v)}</b></button>`).join('')}</div>`;
     el.onclick = e => {
       const m = e.target.closest('[data-pm]'); if (m) { pillarMode = m.dataset.pm; pillarSel = null; renderPillar(); return; }
+      const g = e.target.closest('[data-pg]'); if (g) { pillarGroup = g.dataset.pg; pillarSel = null; renderPillar(); return; }
+      const o = e.target.closest('[data-only]'); if (o) {
+        const br = pillarData().bricks.find(x => x.id === o.dataset.only); if (!br) return;
+        openFocus(br.id === 'parc' ? { kind: 'parc' } : br.id === 'subs' ? { kind: 'subs' } : br.id.startsWith('bank:') ? { kind: 'bank', id: br.id.slice(5), onlyCons: true } : { kind: 'cat', id: br.id, cats: br.rest || [br.id] });
+        return;
+      }
       const b = e.target.closest('[data-pb]'); if (b) { pillarSel = pillarSel === b.dataset.pb ? null : b.dataset.pb; if (navigator.vibrate) navigator.vibrate(6); renderPillar(); }
     };
   }
+  /* ---------- Só isso: uma fatura, uma conta, uma categoria, as parcelas ou as assinaturas ---------- */
+  let focus = null;
+  function focusRows(f) {
+    const k = f.month, rows = [];
+    if (f.kind === 'parc') {
+      for (const p of parcs()) for (let i = 0; i < p.n; i++) { const d = parcDate(p, i); if (d.slice(0, 7) === k) rows.push({ date: d, desc: `${p.name} (${i + 1}/${p.n})`, amount: -parcValue(p, i), cat: p.cat || 'compras', bank: p.bank, open: () => openParc(p), fut: d > todayStr() }); }
+      const pKeys = new Set(parcs().map(p => p.src).filter(Boolean));
+      for (const t of db.txs) if (!t.off && t.amount < 0 && t.date.slice(0, 7) === k && parcParse(t) && !(pKeys.size && pKeys.has(parcKeyOf(t))) && !isVRtx(t)) rows.push({ ...t, open: () => openTxInfo(t.id) });
+    } else if (f.kind === 'subs') {
+      for (const x of subs()) { const d = subDate(x, k); if (x.start && d >= x.start && !(x.end && d > x.end)) rows.push({ date: d, desc: x.name, amount: -x.value, cat: x.cat || 'assinaturas', bank: x.bank, open: () => openSub(x), fut: d > todayStr() }); }
+    } else {
+      const src = db.txs.concat(virtualParcels(), virtualSubs());
+      for (const t of src) {
+        if (t.off || t.date.slice(0, 7) !== k) continue;
+        if (f.kind === 'bank') { if ((t.bank || '') !== f.id) continue; if (f.onlyCons && !consumes(t)) continue; }
+        if (f.kind === 'cat') { if (t.virtual || !consumes(t) || !f.cats.includes(t.cat)) continue; }
+        rows.push({ ...t, open: () => t.parc ? openParc(parcs().find(p => p.id === t.parc)) : t.sub ? openSub(subs().find(x => x.id === t.sub)) : openTxInfo(t.id) });
+      }
+    }
+    return rows.sort((a, b) => (b.date + (b.time || '')).localeCompare(a.date + (a.time || '')));
+  }
+  function openFocus(f) {
+    focus = { month: todayStr().slice(0, 7), sub: null, ...f };
+    renderFocus();
+    $('#focus-sheet').classList.remove('hidden'); $('#focus-backdrop').classList.remove('hidden');
+    $('#focus-sheet').scrollTop = 0;
+  }
+  const closeFocus = () => { focus = null; $('#focus-sheet').classList.add('hidden'); $('#focus-backdrop').classList.add('hidden'); };
+  function renderFocus() {
+    const f = focus; if (!f) return;
+    const b = f.kind === 'bank' ? bankById(f.id) : null;
+    $('#focus-title').textContent = f.kind === 'parc' ? 'Parcelas' : f.kind === 'subs' ? 'Assinaturas' : f.kind === 'bank' ? bankBrickName(b) : f.cats.length > 1 ? 'Outros consumos' : CAT[f.id]?.name || 'Categoria';
+    $('#focus-icon').innerHTML = f.kind === 'bank' ? (b ? mono(b, 'big') : '') : tile(f.kind === 'parc' ? 'compras' : f.kind === 'subs' ? 'assinaturas' : f.cats.length > 1 ? 'outros' : f.id, 'big');
+    $('#focus-sub').textContent = f.kind === 'bank' ? (f.onlyCons ? 'só o consumo (sem parcelas, assinaturas e VR)' : `${TYPES[b?.type]?.name || ''} · só esta ${b?.type === 'credito' ? 'fatura' : 'conta'}`) : f.kind === 'cat' ? 'só esta categoria, sem VR' : 'só o que cai neste mês';
+    $('#focus-month').textContent = mLong(f.month);
+    let rows = focusRows(f);
+    // divisão: por categoria (numa conta) ou por conta (numa categoria)
+    const by = {};
+    for (const r of rows) if (r.amount < 0) { const key = f.kind === 'bank' ? r.cat : r.bank || ''; by[key] = r2((by[key] || 0) - r.amount); }
+    const chips = Object.entries(by).sort((a, z) => z[1] - a[1]);
+    if (f.sub != null) rows = rows.filter(r => (f.kind === 'bank' ? r.cat : r.bank || '') === f.sub);
+    const out = r2(rows.filter(r => r.amount < 0).reduce((a, r) => a - r.amount, 0)), inn = r2(rows.filter(r => r.amount > 0).reduce((a, r) => a + r.amount, 0));
+    const fut = rows.filter(r => r.fut).length;
+    $('#focus-tot').innerHTML = `<div><small>${b?.type === 'credito' ? 'Fatura do mês' : 'Saiu'}</small><b class="out">${fmt(out)}</b></div>${inn ? `<div><small>${b?.type === 'credito' ? 'Pagamentos/estornos' : 'Entrou'}</small><b class="in">${fmt(inn)}</b></div>` : ''}<div><small>Itens</small><b>${rows.length}${fut ? ` <em>(${fut} a vencer)</em>` : ''}</b></div>`;
+    $('#focus-chips').innerHTML = chips.length > 1 ? chips.map(([key, v]) => { const nm = f.kind === 'bank' ? (CAT[key]?.name || 'Outros') : bankBrickName(bankById(key)); const col = f.kind === 'bank' ? CAT[key]?.color : bankById(key) ? acctColor(bankById(key)) : '#8a90a2'; return `<button type="button" class="${f.sub === key ? 'on' : ''}" data-fsub="${esc(key)}"><i style="background:${col || '#8a90a2'}"></i>${esc(nm)} <b>${fmt(v)}</b></button>`; }).join('') : '';
+    const list = rows.slice(0, 300);
+    $('#focus-list').innerHTML = list.length ? list.map((r, i) => { const bb = bankById(r.bank); return `<button type="button" class="tx focus-row ${r.fut ? 'fut' : ''}" data-fi="${i}">${tile(r.cat)}<div class="t"><div class="d">${esc(r.desc)}</div><div class="m">${shortDate(r.date)}${r.time ? ' · ' + r.time : ''} · ${esc(CAT[r.cat]?.name || '')}${f.kind !== 'bank' && bb ? ' · ' + esc(bankBrickName(bb)) : ''}${r.fut ? ' · a vencer' : ''}</div></div><div class="a ${r.amount > 0 ? 'in' : 'out'}">${r.amount > 0 ? '+' : '−'} ${fmt(Math.abs(r.amount))}</div></button>`; }).join('') : `<p class="muted-note">Nada em ${mLong(f.month).toLowerCase()}.</p>`;
+    $('#focus-list').onclick = e => { const el = e.target.closest('[data-fi]'); if (el) list[+el.dataset.fi]?.open?.(); };
+  }
+  $('#focus-close').addEventListener('click', closeFocus);
+  $('#focus-backdrop').addEventListener('click', closeFocus);
+  $('#focus-sheet').addEventListener('click', e => {
+    const m = e.target.closest('[data-fm]'); if (m && focus) { focus.month = addMonths(focus.month, +m.dataset.fm); focus.sub = null; renderFocus(); return; }
+    const c = e.target.closest('[data-fsub]'); if (c && focus) { focus.sub = focus.sub === c.dataset.fsub ? null : c.dataset.fsub; renderFocus(); }
+  });
   function renderIncomeCard() {
     const el = $('#income-home');
     if (!incomes().length) {
@@ -2112,7 +2189,7 @@
     $('#inc-payday').value = src?.payday || 5;
     $('#inc-cycle-day').value = src?.payday || 5;
     $('#inc-openbal').value = src?.openBal ? (+src.openBal).toFixed(2).replace('.', ',') : '';
-    inc.cycle = src ? !!src.cycle : inc.type === 'vr';
+    inc.cycle = src ? !!src.cycle : false;
     inc.divide = divideOf(src || { type: inc.type });
     const first = todayStr().slice(0, 8) + '01';
     $('#inc-start').value = src?.start || first;
@@ -2144,10 +2221,6 @@
     $('#payday-row').classList.toggle('hidden', inc.mode !== 'payday');
     const vr = inc.type === 'vr', left = inc.divide === 'left';
     $('#cycle-box').classList.toggle('hidden', inc.mode !== 'daily' || inc.type === 'invest');
-    $('#divide-toggle').classList.toggle('on', left);
-    $('#divide-desc').textContent = left
-      ? `Por dia = saldo atual ÷ dias que faltam no mês. Ex.: R$ 20 no dia 16 de um mês de 30 → R$ 20 ÷ 15 = R$ 1,33 por dia.${vr ? ' Acabou, fica zero (nunca negativo).' : ''}`
-      : 'Desligado: valor do mês ÷ 30 ou 31, um pedaço igual todo dia.';
     $('#cycle-toggle-row').classList.toggle('hidden', left);
     $('#cycle-toggle').classList.toggle('on', !!inc.cycle);
     $('#cycle-row').classList.toggle('hidden', !(inc.cycle || left));
@@ -2184,13 +2257,13 @@
     const b = e.target.closest('button'); if (!b) return;
     const prevDef = INC_TYPES[inc.type].def;
     inc.type = b.dataset.t;
-    if (!inc.editing) { inc.cycle = inc.type === 'vr'; inc.divide = divideOf({ type: inc.type }); }
+    if (!inc.editing) { inc.cycle = false; inc.divide = 'day'; }
     if (!$('#inc-name').value.trim() || $('#inc-name').value === prevDef) $('#inc-name').value = INC_TYPES[inc.type].def;
     syncInc();
   });
   $('#inc-modes').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; inc.mode = b.dataset.mode; syncInc(); });
   $('#cycle-toggle').addEventListener('click', () => { inc.cycle = !inc.cycle; syncInc(); });
-  $('#divide-toggle').addEventListener('click', () => { inc.divide = inc.divide === 'left' ? 'day' : 'left'; syncInc(); });
+
   $('#inc-payday').addEventListener('click', e => { e.stopPropagation(); inc.mode = 'payday'; syncInc(); });
   ['#inc-amount', '#inc-principal', '#inc-rate', '#inc-payday', '#inc-cycle-day', '#inc-openbal', '#split-value'].forEach(k => $(k).addEventListener('input', syncInc));
   ['#inc-bank', '#inc-start', '#inc-end'].forEach(k => $(k).addEventListener('change', syncInc));
@@ -2803,8 +2876,59 @@
     if (!d) { toast('Esse arquivo não é um backup do app'); return; }
     restoreBackup(d);
   }));
+  // junta o que veio no backup com o que já existe (nada é apagado, nada é duplicado)
+  function mergeData(cur, inc, only = null) {
+    const n = {};
+    const add = (key, a, b) => { const ids = new Set(a.map(x => x.id)); let c = 0; for (const x of b || []) if (x && x.id && !ids.has(x.id)) { a.push(x); ids.add(x.id); c++; } n[key] = c; };
+    cur.banks ||= []; cur.txs ||= []; cur.incomes ||= []; cur.parcs ||= []; cur.subs ||= []; cur.invest ||= { holdings: [] }; cur.invest.holdings ||= [];
+    const want = k => !only || only.includes(k);
+    // contas usadas pelo que vai entrar
+    add('banks', cur.banks, inc.banks || []);
+    if (want('txs')) add('txs', cur.txs, inc.txs);
+    if (want('incomes')) add('incomes', cur.incomes, inc.incomes);
+    if (want('parcs')) add('parcs', cur.parcs, inc.parcs);
+    if (want('subs')) add('subs', cur.subs, inc.subs);
+    if (want('invest')) add('invest', cur.invest.holdings, inc.invest?.holdings);
+    if (!only) {
+      cur.rules = { ...(inc.rules || {}), ...(cur.rules || {}) };
+      for (const k of ['fixCfg', 'show', 'parcIgnore', 'subIgnore']) if (cur[k] == null && inc[k] != null) cur[k] = inc[k];
+      for (const k of ['pocketAdj', 'pocketAdjL']) { cur[k] ||= {}; for (const [sid, m] of Object.entries(inc[k] || {})) cur[k][sid] = { ...m, ...(cur[k][sid] || {}) }; }
+    }
+    return n;
+  }
+  const mergeText = n => [['txs', 'lançamento', 'lançamentos'], ['subs', 'assinatura', 'assinaturas'], ['parcs', 'compra parcelada', 'compras parceladas'], ['incomes', 'renda', 'rendas'], ['invest', 'investimento', 'investimentos'], ['banks', 'conta', 'contas']]
+    .filter(([k]) => n[k]).map(([k, a, b]) => `${n[k]} ${n[k] === 1 ? a : b}`).join(', ');
+  function chooseRestoreMode(text) {
+    return openPicker('Como restaurar?', (body, done) => {
+      body.innerHTML = `<p class="restore-q">${text}</p>
+        <button type="button" class="restore-opt" data-m="merge"><b>Juntar com o que já tenho</b><small>Só acrescenta o que falta (assinaturas, parcelas, lançamentos…). Nada daqui é apagado.</small></button>
+        <button type="button" class="restore-opt danger" data-m="replace"><b>Substituir tudo</b><small>Apaga o que está neste celular e deixa exatamente como no backup.</small></button>`;
+      body.onclick = e => { const b = e.target.closest('[data-m]'); if (b) done(b.dataset.m); };
+    });
+  }
   async function restoreBackup(d) {
     if (Array.isArray(d.spaces) && d.spaces.length) {
+      const whenM = d.exportedAt ? ` de ${fmtWhen(d.exportedAt)}` : '';
+      const whatM = d.spaces.map(s => `${d.spaces.length > 1 ? `• ${s.name}: ` : ''}${dataSummary(s.data).join(', ') || 'vazio'}`).join('<br>');
+      const mode = hasData() || parcs().length || subs().length ? await chooseRestoreMode(`Backup${whenM}:<br>${whatM}`) : 'replace';
+      if (!mode) return;
+      if (mode === 'merge') {
+        save();
+        const tot = {};
+        for (const s of d.spaces) {
+          let id = spaces.list.some(x => x.id === s.id) ? s.id : null;
+          if (!id && d.spaces.length === 1) id = spaces.active;
+          if (!id) { spaces.list.push({ id: s.id, name: s.name, color: s.color || SPACE_COLORS[0] }); id = s.id; }
+          const cur = id === spaces.active ? db : load(id);
+          const n = mergeData(cur, s.data || {});
+          for (const [k, v] of Object.entries(n)) tot[k] = (tot[k] || 0) + v;
+          try { localStorage.setItem(spaceKey(id), JSON.stringify(cur)); } catch (err) { /* */ }
+        }
+        saveSpaces();
+        db = load(); dataVer++; slots = null;
+        toast(mergeText(tot) ? `Trouxe do backup: ${mergeText(tot)}` : 'Nada novo: tudo do backup já estava aqui'); go('panorama');
+        return;
+      }
       const when = d.exportedAt ? ` de ${fmtWhen(d.exportedAt)}` : '';
       const what = d.spaces.map(s => `${d.spaces.length > 1 ? `• ${s.name}: ` : ''}${dataSummary(s.data).join(', ') || 'vazio'}`).join('\n');
       if (!(await ask({ title: 'Restaurar este backup?', text: `Backup${when}${d.spaces.length > 1 ? ` com ${d.spaces.length} painéis` : ''}:\n${what}\n\nTudo o que está neste celular agora será substituído.`, ok: 'Restaurar', danger: true, icon: 'file' }))) return;
@@ -2889,6 +3013,7 @@
     if (!$('#parc-sheet').classList.contains('hidden')) { closeParc(); return true; }
     if (!$('#sub-sheet').classList.contains('hidden')) { closeSub(); return true; }
     if (!$('#info-sheet').classList.contains('hidden')) { closeInfo(); return true; }
+    if (!$('#focus-sheet').classList.contains('hidden')) { closeFocus(); return true; }
     if (!$('#inc-sheet').classList.contains('hidden')) { closeInc(); return true; }
     if (!$('#inv-sheet').classList.contains('hidden')) { closeInv(); return true; }
     if (!$('#pocket-sheet').classList.contains('hidden')) { closePocket(); return true; }
@@ -3192,10 +3317,11 @@
     $('#parc-done-list').innerHTML = done.map(card).join('');
     // encontradas nos extratos
     const found = foundParcels().filter(g => addMonths(g.first, g.n - 1) >= month);
-    $('#parc-found').innerHTML = found.length ? `<div class="parc-found"><div class="pf-head">${svg('file')}<div class="grow"><b>Encontrei ${found.length} compra${found.length > 1 ? 's' : ''} parcelada${found.length > 1 ? 's' : ''} nos seus extratos</b><small>Acompanhe para ver quanto falta. Elas já estão no extrato, então não são lançadas de novo.</small></div></div>
+    $('#parc-found').innerHTML = found.length ? `<div class="parc-found"><div class="pf-head">${svg('file')}<div class="grow"><b>Encontrei ${found.length} compra${found.length > 1 ? 's' : ''} parcelada${found.length > 1 ? 's' : ''} nos seus extratos</b><small>Acompanhe para ver quanto falta. Elas já estão no extrato, então não são lançadas de novo.</small></div></div>${found.length > 1 ? `<button type="button" class="cta small pf-all" data-pf="all">Acompanhar todas (${found.length})</button>` : ''}
       ${found.slice(0, 8).map(g => `<div class="pf-row" data-key="${esc(g.key)}"><div class="grow"><b>${esc(g.name)}</b><small>${g.k}/${g.n} · ${fmt(g.v)} por mês · ${esc(acctLabel(bankById(g.bank)) || '')}</small></div><button type="button" class="ghost small" data-pf="ign" aria-label="Ignorar">Ignorar</button><button type="button" class="cta small" data-pf="add">Acompanhar</button></div>`).join('')}</div>` : '';
     $('#parc-found').onclick = e => {
       const b = e.target.closest('[data-pf]'); if (!b) return;
+      if (b.dataset.pf === 'all') { for (const g of found) db.parcs = parcs().concat({ id: uid(), name: g.name, total: r2(g.v * g.n), n: g.n, first: g.first, day: +g.date.slice(8), bank: g.bank, cat: g.cat === 'outros' ? 'compras' : g.cat, post: false, src: g.key, createdAt: new Date().toISOString() }); save(); render(); toast(`${found.length} acompanhada${found.length > 1 ? 's' : ''}`); return; }
       const g = found.find(x => x.key === b.closest('[data-key]').dataset.key); if (!g) return;
       if (b.dataset.pf === 'ign') { db.parcIgnore = (db.parcIgnore || []).concat(g.key); save(); renderParcels(); return; }
       db.parcs = parcs().concat({ id: uid(), name: g.name, total: r2(g.v * g.n), n: g.n, first: g.first, day: +g.date.slice(8), bank: g.bank, cat: g.cat === 'outros' ? 'compras' : g.cat, post: false, src: g.key, createdAt: new Date().toISOString() });
@@ -3320,10 +3446,11 @@
     $('#subs-off-n').textContent = off.length ? String(off.length) : '';
     $('#subs-off-list').innerHTML = off.map(card).join('');
     const found = foundSubs();
-    $('#subs-found').innerHTML = found.length ? `<div class="parc-found"><div class="pf-head">${svg('file')}<div class="grow"><b>Encontrei ${found.length} possíve${found.length > 1 ? 'is' : 'l'} assinatura${found.length > 1 ? 's' : ''} nos seus extratos</b><small>Acompanhe para ver o total por mês. Como já estão no extrato, não são lançadas de novo.</small></div></div>
+    $('#subs-found').innerHTML = found.length ? `<div class="parc-found"><div class="pf-head">${svg('file')}<div class="grow"><b>Encontrei ${found.length} possíve${found.length > 1 ? 'is' : 'l'} assinatura${found.length > 1 ? 's' : ''} nos seus extratos</b><small>Acompanhe para ver o total por mês. Como já estão no extrato, não são lançadas de novo.</small></div></div>${found.length > 1 ? `<button type="button" class="cta small pf-all" data-sf="all">Acompanhar todas (${found.length})</button>` : ''}
       ${found.slice(0, 8).map(g => `<div class="pf-row" data-key="${esc(g.key)}"><div class="grow"><b>${esc(g.name)}</b><small>${fmt(g.v)} · dia ${g.day}${g.n > 1 ? ` · ${g.n} meses` : ''} · ${esc(acctLabel(bankById(g.bank)) || '')}</small></div><button type="button" class="ghost small" data-sf="ign">Ignorar</button><button type="button" class="cta small" data-sf="add">Acompanhar</button></div>`).join('')}</div>` : '';
     $('#subs-found').onclick = e => {
       const b = e.target.closest('[data-sf]'); if (!b) return;
+      if (b.dataset.sf === 'all') { for (const g of found) db.subs = subs().concat({ id: uid(), name: g.name, value: r2(g.v), day: g.day, start: g.last.date, bank: g.bank, cat: g.cat, post: false, src: g.key, createdAt: new Date().toISOString() }); save(); render(); toast(`${found.length} acompanhada${found.length > 1 ? 's' : ''}`); return; }
       const g = found.find(x => x.key === b.closest('[data-key]').dataset.key); if (!g) return;
       if (b.dataset.sf === 'ign') { db.subIgnore = (db.subIgnore || []).concat(g.key); save(); renderSubs(); return; }
       db.subs = subs().concat({ id: uid(), name: g.name, value: r2(g.v), day: g.day, start: g.last.date, bank: g.bank, cat: g.cat, post: false, src: g.key, createdAt: new Date().toISOString() });
@@ -3331,6 +3458,17 @@
     };
     $$('#subs-pane [data-sub]').forEach(el => el.addEventListener('click', () => openSub(subs().find(x => x.id === el.dataset.sub))));
   }
+  $('#sub-from-backup').addEventListener('change', async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    const d = parseBackup(await f.text().catch(() => ''));
+    if (!d) { toast('Esse arquivo não é um backup do app'); return; }
+    const sources = Array.isArray(d.spaces) ? d.spaces.map(s => s.data || {}) : [d];
+    const found = sources.flatMap(x => x.subs || []);
+    if (!found.length) { toast(`Esse backup${d.exportedAt ? ` (de ${fmtWhen(d.exportedAt)})` : ''} não tem assinaturas. Tente um arquivo mais novo.`); return; }
+    let n = 0; for (const src of sources) n += mergeData(db, src, ['subs']).subs || 0;
+    save(); render();
+    toast(n ? `${n} assinatura${n > 1 ? 's' : ''} trazida${n > 1 ? 's' : ''} do backup` : 'Essas assinaturas já estavam aqui');
+  });
   const sform = { editing: null, post: true, active: true };
   function openSub(x) {
     sform.editing = x || null; sform.post = x ? !!x.post : true; sform.active = x ? !(x.end && x.end <= todayStr()) : true;
@@ -3691,7 +3829,7 @@
       ],
       actions: [
         { label: ui.bank === id ? 'Mostrar todas as contas' : 'Mostrar só esta no Início', cls: 'cta', fn: () => { ui.bank = ui.bank === id ? '' : id; closeInfo(); renderDashboard(); } },
-        { label: 'Ver lançamentos', fn: () => { ui.list = { q: '', cat: '', type: '', bank: id, merchant: null, limit: 80 }; closeInfo(); go('lancamentos'); } },
+        { label: b.type === 'credito' ? 'Ver só esta fatura' : 'Ver só esta conta', fn: () => { closeInfo(); openFocus({ kind: 'bank', id }); } },
         { label: 'Excluir conta', cls: 'ghost danger', fn: async () => {
           const n = db.txs.filter(t => t.bank === id).length;
           if (!(await ask({ title: `Excluir “${acctLabel(b)}”?`, text: n ? `Os ${n} lançamentos dessa conta também serão apagados. Não dá para desfazer.` : 'Não dá para desfazer.', ok: 'Excluir', danger: true }))) return;
