@@ -189,12 +189,27 @@
 
   <!-- ============ PARCELAS ============ -->
   <section id="view-parcelas" class="view">
+    <div class="seg inv-tabs" id="parc-tabs" role="tablist">
+      <button type="button" data-tab="parc" role="tab" class="active">Parcelados</button>
+      <button type="button" data-tab="subs" role="tab">Assinaturas</button>
+    </div>
+    <div id="parc-pane">
     <div id="parc-hero"></div>
+    <div id="parc-daily"></div>
     <div id="parc-found"></div>
     <div class="sec-head"><h3>Em andamento</h3><span class="sec-note" id="parc-count"></span></div>
     <div id="parc-list" class="parc-list"></div>
     <button class="cta" id="parc-new">+ Nova compra parcelada</button>
     <details class="more parc-done hidden" id="parc-done"><summary><span>Quitadas</span><small id="parc-done-n"></small></summary><div class="more-body parc-list" id="parc-done-list"></div></details>
+    </div>
+    <div id="subs-pane" class="hidden">
+      <div id="subs-hero"></div>
+      <div id="subs-found"></div>
+      <div class="sec-head"><h3>Suas assinaturas</h3><span class="sec-note" id="subs-count"></span></div>
+      <div id="subs-list" class="parc-list"></div>
+      <button class="cta" id="sub-new">+ Nova assinatura</button>
+      <details class="more parc-done hidden" id="subs-off"><summary><span>Canceladas / pausadas</span><small id="subs-off-n"></small></summary><div class="more-body parc-list" id="subs-off-list"></div></details>
+    </div>
   </section>
 
   <!-- ============ INVESTIMENTOS ============ -->
@@ -334,6 +349,12 @@
     <button class="export-card parc-link" data-go="parcelas">
       <span class="ex-ic"><svg viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M2.5 10h19M6.5 15h3M12.5 15h1M15.5 15h1"/></svg></span>
       <span class="grow"><b>Compras parceladas</b><small>Quanto falta pagar, parcelas de cada mês e quando cada compra termina</small></span>
+      <svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+    </button>
+
+    <button class="export-card subs-link" data-go="parcelas" data-tab-go="subs">
+      <span class="ex-ic"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/><circle cx="18.5" cy="17" r="2.5"/></svg></span>
+      <span class="grow"><b>Assinaturas</b><small>Streaming, apps, academia… quanto custam por mês e por ano</small></span>
       <svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
     </button>
 
@@ -642,6 +663,35 @@
   <p class="inc-preview" id="parc-preview"></p>
   <div class="sheet-actions">
     <button type="button" class="ghost danger hidden" id="parc-delete">Excluir</button>
+    <button type="submit" class="cta">Salvar</button>
+  </div>
+</form>
+
+<!-- Assinatura -->
+<div class="backdrop hidden" id="sub-backdrop"></div>
+<form class="sheet hidden" id="sub-sheet" autocomplete="off">
+  <div class="grip"></div>
+  <div class="sheet-top"><h3 class="sheet-title grow" id="sub-title">Nova assinatura</h3>
+    <button type="button" class="icon-x" id="sub-close" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <label class="flbl">Nome<input id="sub-name" maxlength="60" placeholder="ex.: Netflix, Spotify, academia"></label>
+  <div class="parc-grid">
+    <label class="flbl">Valor por mês<input id="sub-value" inputmode="decimal" placeholder="0,00"></label>
+    <label class="flbl">Cobra todo dia<input id="sub-day" inputmode="numeric" maxlength="2" placeholder="10"></label>
+  </div>
+  <div class="flbl">Assinou em<input type="hidden" id="sub-start"><button type="button" class="field-btn" data-pick="date" data-for="sub-start" data-empty="Escolher" data-title="Desde quando"></button></div>
+  <label class="flbl">Cartão ou conta<select id="sub-bank"></select></label>
+  <label class="flbl">Categoria<select id="sub-cat"></select></label>
+  <div class="toggle-row" style="margin-top:0">
+    <div class="grow"><b>Lançar como gasto todo mês</b><small id="sub-post-desc"></small></div>
+    <button type="button" class="switch" id="sub-post" role="switch" aria-label="Lançar como gasto"><i></i></button>
+  </div>
+  <div class="toggle-row hidden" id="sub-active-row" style="margin-top:0">
+    <div class="grow"><b>Assinatura ativa</b><small>Desligue quando cancelar: para de cobrar a partir de hoje e o histórico fica</small></div>
+    <button type="button" class="switch" id="sub-active" role="switch" aria-label="Assinatura ativa"><i></i></button>
+  </div>
+  <p class="inc-preview" id="sub-preview"></p>
+  <div class="sheet-actions">
+    <button type="button" class="ghost danger hidden" id="sub-delete">Excluir</button>
     <button type="submit" class="cta">Salvar</button>
   </div>
 </form>

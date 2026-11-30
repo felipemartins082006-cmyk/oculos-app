@@ -1023,3 +1023,20 @@ details.more .when { justify-content: flex-start; }
 .stepper { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 6px; }
 .stepper button { border: 0; border-radius: 12px; background: var(--bg-3); font-size: 22px; font-weight: 700; color: var(--text); min-height: 48px; }
 .stepper input { text-align: center; font-weight: 800; font-size: 17px !important; min-height: 48px !important; padding: 6px !important; }
+
+/* ---------- parcelas por dia / saldo e prazo / assinaturas ---------- */
+.ph-row.two { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 8px; }
+.ph-row.two b { font-size: 17px; }
+.ph-row em { display: block; font-style: normal; font-size: 11.5px; opacity: .75; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ph-row b.neg { color: #ffc2b8; }
+.ph-note { margin: 10px 2px 0; font-size: 12.5px; line-height: 1.45; opacity: .9; }
+.parc-daily { border: 1px solid var(--line); background: var(--bg-2); border-radius: 20px; padding: 14px; display: grid; gap: 10px; margin-bottom: 14px; }
+.parc-daily small b { color: var(--text); }
+.parc-hero.subs { background: linear-gradient(145deg, #6b1f5a, #182c6e); }
+.sub-next { margin-top: 10px; background: rgba(0, 0, 0, .22); border-radius: 14px; padding: 8px 12px; display: grid; gap: 4px; }
+.sub-next > div { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 600; }
+.sub-next > div span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sub-next > div span:last-child { white-space: nowrap; }
+#sub-new { margin: 14px 0 10px; }
+
+.warn-txt { color: #ffb84d; font-weight: 700; }

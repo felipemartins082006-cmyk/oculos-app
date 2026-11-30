@@ -291,13 +291,13 @@
     $('#space-dot').textContent = sp.name.trim()[0]?.toUpperCase() || '?';
     $('#space-btn').title = `${wd}, ${d.getDate()} de ${MES_LONGO[d.getMonth()]}`;
     const h = d.getHours();
-    $('#top-title').textContent = { panorama: h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite', lancamentos: 'Extrato', importar: 'Importar extratos', ajustes: 'Mais opções', renda: 'Sua renda', invest: 'Investimentos', parcelas: 'Parcelados' }[ui.view];
+    $('#top-title').textContent = { panorama: h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite', lancamentos: 'Extrato', importar: 'Importar extratos', ajustes: 'Mais opções', renda: 'Sua renda', invest: 'Investimentos', parcelas: parcTab === 'subs' ? 'Assinaturas' : 'Parcelados' }[ui.view];
     $('#period-btn').classList.toggle('hidden', ui.view !== 'panorama' || !hasData());
     $('#period-btn-label').textContent = ui.monthPick ? MES_LONGO[+ui.monthPick.slice(5) - 1] : PERIODS[ui.period];
   }
   $$('.dock button[data-view]').forEach(b => b.addEventListener('click', () => go(b.dataset.view)));
   document.addEventListener('click', e => {
-    const g = e.target.closest('[data-go]'); if (g) { go(g.dataset.go); return; }
+    const g = e.target.closest('[data-go]'); if (g) { if (g.dataset.go === 'parcelas') parcTab = g.dataset.tabGo || 'parc'; go(g.dataset.go); return; }
     const a = e.target.closest('[data-action]');
     if (!a) return;
     if (a.dataset.action === 'new') openTxSheet(null, a.dataset.type);
@@ -333,8 +333,8 @@
   const payDate = (s, y, m) => { const dim = new Date(y, m + 1, 0).getDate(); return ds(new Date(y, m, Math.min(+s.payday || 1, dim))); };
   function nextPay(s, d) { const x = pd(d); let r = payDate(s, x.getFullYear(), x.getMonth()); if (r <= d) r = payDate(s, x.getFullYear(), x.getMonth() + 1); return r; }
   function prevPay(s, d) { const x = pd(d); let r = payDate(s, x.getFullYear(), x.getMonth()); if (r > d) r = payDate(s, x.getFullYear(), x.getMonth() - 1); return r; }
-  // dias que faltam contando hoje, até a véspera da próxima recarga/pagamento
-  const daysLeft = (s, d) => daysBetween(d, nextPay(s, d)) - 1;
+  // dias que faltam no mês, contando hoje (dia 27 de um mês de 30 → 4)
+  const daysLeft = (s, d) => dimOf(d) - +d.slice(8) + 1;
   // 'day': valor do mês ÷ dias daquele mês, com arredondamento que fecha o mês exato
   const fixedShare = (monthly, d) => { const dim = dimOf(d), day = +d.slice(8); return r2(r2(monthly * day / dim) - r2(monthly * (day - 1) / dim)); };
   // quanto vale cada dia agora
@@ -373,7 +373,7 @@
         // o valor entra inteiro no dia em que cai; se a renda começa no meio do período, entra a parte proporcional
         const p0 = prevPay(src, src.start);
         if (p0 !== src.start) {
-          const amount = r2(src.monthly * daysLeft(src, src.start) / (daysBetween(p0, nextPay(src, src.start)) - 1));
+          const amount = r2(src.monthly * (daysBetween(src.start, nextPay(src, src.start)) - 1) / (daysBetween(p0, nextPay(src, src.start)) - 1));
           if (amount) out.push({ ...base, id: `inc:${src.id}:${src.start}`, date: src.start, amount });
         }
         for (let r = p0 === src.start ? src.start : nextPay(src, src.start); r <= end; r = nextPay(src, r)) out.push({ ...base, id: `inc:${src.id}:${r}`, date: r, amount: r2(src.monthly) });
@@ -402,7 +402,37 @@
     return Object.values(g).map(t => ({ ...t, desc: `${t.desc} · renda automática (${MES_LONGO[+t.date.slice(5, 7) - 1]})` }));
   }
   const hasData = () => db.txs.length > 0 || virtualIncome().length > 0;
-  const active = () => db.txs.filter(t => !t.off).concat(virtualIncome(), virtualParcels());
+  const active = () => db.txs.filter(t => !t.off).concat(virtualIncome(), virtualParcels(), virtualSubs());
+  const parcDailyOn = () => !!db.parcCfg?.daily && parcs().length > 0;
+  // total das parcelas do mês ÷ dias do mês (com o último dia acertando os centavos)
+  function parcMonthTotal(k) { let v = 0; for (const p of parcs()) for (let i = 0; i < p.n; i++) if (parcDate(p, i).slice(0, 7) === k) v += parcValue(p, i); return r2(v); }
+  function parcMonthDaily(k, d) { const tot = parcMonthTotal(k); if (!tot) return 0; const dim = dimOf(d), day = +d.slice(8); return r2(r2(tot * day / dim) - r2(tot * (day - 1) / dim)); }
+  /* ----- assinaturas: cobram todo mês no dia certo ----- */
+  const subs = () => db.subs || [];
+  const subDate = (s, k) => `${k}-${pad(Math.min(+s.day || 1, dimOf(k + '-01')))}`;
+  let vsCache = null;
+  function virtualSubs() {
+    const key = `${todayStr()}|${dataVer}|${spaces.active}`;
+    if (vsCache && vsCache.db === db && vsCache.key === key) return vsCache.list;
+    const out = [], today = todayStr();
+    for (const s of subs()) {
+      if (!s.post || !s.start) continue;
+      const b = bankById(s.bank), method = methodFromBank(b);
+      for (let k = s.start.slice(0, 7); k <= today.slice(0, 7); k = addMonths(k, 1)) {
+        const d = subDate(s, k); if (d < s.start || d > today || (s.end && d > s.end)) continue;
+        out.push({ id: `sub:${s.id}:${k}`, date: d, time: null, amount: -r2(s.value), desc: s.name, cat: s.cat || 'assinaturas', bank: s.bank || null, ...(method ? { method } : {}), source: 'assinatura', virtual: true, sub: s.id });
+      }
+    }
+    vsCache = { db, key, list: out };
+    return out;
+  }
+  function subNext(s, today = todayStr()) {
+    if (s.end && s.end <= today) return null;
+    let k = today.slice(0, 7), d = subDate(s, k);
+    if (d <= today || d < (s.start || today)) { k = addMonths(k, 1); d = subDate(s, k); }
+    while (s.start && d < s.start) { k = addMonths(k, 1); d = subDate(s, k); }
+    return d;
+  }
   /* ----- compras parceladas: cada parcela vira um gasto no mês dela (se a pessoa escolher) ----- */
   const parcs = () => db.parcs || [];
   const addMonths = (k, n) => { const [y, m] = k.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; };
@@ -916,7 +946,7 @@
       if (grouped && t.date !== last) { last = t.date; html += `<div class="day-head"><span>${dayLabel(t.date)}</span><span>${fmt(dayTot[t.date])}</span></div>`; }
       const c = CAT[t.cat] || CAT.outros; const b = bankById(t.bank);
       html += `<div class="tx ${t.off ? 'off' : ''} ${t.virtual ? 'auto' : ''} ${sel.ids.has(t.id) ? 'sel' : ''}" data-id="${t.id}" role="button" tabindex="0"><span class="check">${svg('ok')}</span>${tile(t.cat)}
-        <div class="t"><div class="d">${t.off ? '<span class="off-tag">desligado</span>' : ''}${t.virtual ? `<span class="auto-tag">${t.parc ? 'parcela' : 'automática'}</span>` : ''}${esc(t.desc)}</div><div class="m">${grouped ? '' : shortDate(t.date) + ' · '}${t.time ? t.time + ' · ' : ''}${t.items?.length ? `${t.items.length} ${t.items.length === 1 ? 'item' : 'itens'} · ` : ''}${t.note ? 'anotação · ' : ''}${esc(c.name)}${t.method && methodById(t.method) ? ' · ' + esc(methodById(t.method).name) + (b ? ' ' + esc(b.name) : '') : b ? ' · ' + esc(acctLabel(b)) : ''}</div></div>
+        <div class="t"><div class="d">${t.off ? '<span class="off-tag">desligado</span>' : ''}${t.virtual ? `<span class="auto-tag">${t.parc ? 'parcela' : t.sub ? 'assinatura' : 'automática'}</span>` : ''}${esc(t.desc)}</div><div class="m">${grouped ? '' : shortDate(t.date) + ' · '}${t.time ? t.time + ' · ' : ''}${t.items?.length ? `${t.items.length} ${t.items.length === 1 ? 'item' : 'itens'} · ` : ''}${t.note ? 'anotação · ' : ''}${esc(c.name)}${t.method && methodById(t.method) ? ' · ' + esc(methodById(t.method).name) + (b ? ' ' + esc(b.name) : '') : b ? ' · ' + esc(acctLabel(b)) : ''}</div></div>
         <span class="a ${t.amount > 0 ? 'in' : ''}">${t.amount > 0 ? '+' : '−'} ${fmt(Math.abs(t.amount))}</span></div>`;
     }
     return html || `<p class="empty-note" style="padding:20px 4px">Nenhum lançamento encontrado.</p>`;
@@ -928,7 +958,7 @@
     let timer = null, x0 = 0, y0 = 0, t0 = 0, longFired = false, holdEl = null, moved = false;
     const cancel = () => { clearTimeout(timer); timer = null; };
     const rowOf = e => e.target.closest('.tx');
-    const canSelect = el => root.dataset.sel && !el.dataset.id.startsWith('inc:') && !el.dataset.id.startsWith('parc:');
+    const canSelect = el => root.dataset.sel && !el.dataset.id.startsWith('inc:') && !el.dataset.id.startsWith('parc:') && !el.dataset.id.startsWith('sub:');
     // pressionar e segurar: entra no modo de seleção (marca o item; os próximos toques marcam/desmarcam outros)
     const fireLong = el => {
       if (longFired || !el || !canSelect(el)) return;
@@ -952,6 +982,7 @@
     root.addEventListener('click', e => {
       const el = rowOf(e); if (!el) return;
       if (longFired) { longFired = false; return; }
+      if (el.dataset.id.startsWith('sub:')) { if (!sel.on) openSub(subs().find(x => x.id === el.dataset.id.split(':')[1])); return; }
       if (el.dataset.id.startsWith('parc:')) { if (!sel.on) openParc(parcs().find(p => p.id === el.dataset.id.split(':')[1])); return; }
       if (el.dataset.id.startsWith('inc:')) { if (!sel.on) { const sid = el.dataset.id.split(':')[1]; if (sid === '__inv') go('invest'); else openInc(incomes().find(s => s.id === sid)); } return; }
       if (root.dataset.sel && sel.on) { toggleSel(el.dataset.id); return; }
@@ -1054,7 +1085,7 @@
     }));
     $('#search').value = L.q;
     const q = norm(L.q);
-    const list = db.txs.concat(virtualIncome(), virtualParcels()).filter(t =>
+    const list = db.txs.concat(virtualIncome(), virtualParcels(), virtualSubs()).filter(t =>
       (!L.bank || t.bank === L.bank) && (!L.cat || t.cat === L.cat) &&
       (!L.type || (L.type === 'in' ? t.amount > 0 : t.amount < 0)) &&
       (!L.merchant || merchant(t.desc) === L.merchant) &&
@@ -1742,7 +1773,15 @@
     if (pCache && pCache.db === db && pCache.key === key) return pCache.list;
     const inc = {}, out = {};
     for (const t of virtualIncome()) { const k = `${t.inc}|${t.date}`; inc[k] = r2((inc[k] || 0) + t.amount); }
-    for (const t of db.txs.concat(virtualParcels())) {
+    // parcelas do mês divididas por dia: saem todo dia do saldo escolhido, e não no dia de cada parcela
+    const pd0 = parcDailyOn() ? (srcs.find(x => x.id === db.parcCfg.pocket) || srcs.find(x => x.type === 'salario') || srcs[0]) : null;
+    const trackedKeys = pd0 ? new Set(parcs().map(p => p.src).filter(Boolean)) : null;
+    if (pd0) for (let d = pd0.start; d <= today; d = addDays(d, 1)) {
+      const v = parcMonthDaily(d.slice(0, 7), d); if (!v) continue;
+      const k = `${pd0.id}|${d}`; out[k] = r2((out[k] || 0) + v);
+    }
+    for (const t of db.txs.concat(pd0 ? [] : virtualParcels(), virtualSubs())) {
+      if (pd0 && t.amount < 0 && trackedKeys.size && trackedKeys.has(parcKeyOf(t))) continue;
       if (t.off || isNeutral(t)) continue;
       if (t.amount > 0 && !t.pocket) continue; // entradas dos extratos só entram num saldo se você escolher
       const p = pocketOf(t, srcs); if (!p) continue;
@@ -1764,9 +1803,11 @@
           if (adj[d] != null) { have = adj[d]; mark = 'adj'; }
           else { have = r2(bal + i); if (d === s.start && +s.openBal) { have = r2(have + +s.openBal); mark = 'ini'; } }
           if (floor) have = Math.max(0, have);
-          const left = daysLeft(s, d), share = r2(have / left);
-          let close = r2(have - o), avail = r2(share - o);
-          if (floor) { close = Math.max(0, close); avail = Math.max(0, avail); }
+          // por dia = saldo atual (depois dos gastos de hoje) ÷ dias que faltam no mês
+          const left = daysLeft(s, d);
+          let close = r2(have - o);
+          if (floor) close = Math.max(0, close);
+          const share = r2(close / left), avail = share;
           days.push({ d, open: bal, inc: i, out: o, bal: close, have, share, left, avail, mark });
           bal = close;
         }
@@ -1801,7 +1842,7 @@
       <div class="pk-lbl">${p.ended ? 'Saldo final' : 'Disponível hoje'}</div>
       <div class="pk-val ${t.bal < 0 ? 'neg' : ''}">${t.bal < 0 ? '−' : ''}${fmt(Math.abs(t.bal))}</div>
       ${p.left
-        ? `<div class="pk-flow"><span>Tem ${fmt(t.have)} ÷ ${t.left} dia${t.left > 1 ? 's' : ''}</span><span>Por dia ${fmt(t.share)}</span><span>Saiu −${fmt(t.out)}</span></div>`
+        ? `<div class="pk-flow"><span>Saldo ${fmt(t.total)} ÷ ${t.left} dia${t.left > 1 ? 's' : ''}</span><span>Saiu hoje −${fmt(t.out)}</span></div>`
         : `<div class="pk-flow"><span>${t.mark === 'adj' ? 'Saldo real' : t.mark === 'ini' ? 'Já tinha' : t.mark === 'cycle' ? 'Recomeçou' : 'Ontem'} ${sign(t.open)}</span><span>Entrou +${fmt(t.inc)}</span><span>Saiu −${fmt(t.out)}</span></div>`}
       ${p.need ? `<div class="pk-need">${svg('edit')} A recarga chegou: toque e diga quanto sobrou</div>` : ''}
       ${big ? `<div class="pk-spark"><canvas id="spark-${p.src.id}"></canvas></div>` : ''}
@@ -1828,15 +1869,15 @@
     $('#pocket-icon').style.cssText = `background:${alpha(c, .14)};color:${c}`;
     $('#pocket-icon').innerHTML = svg(ty.ic);
     $('#pocket-title').textContent = p.src.name;
-    $('#pocket-sub').textContent = `Hoje: ${p.today.bal < 0 ? '−' : ''}${fmt(Math.abs(p.today.bal))} · ${p.src.mode === 'daily' ? (p.left ? `${fmt(p.today.share)} por dia (${fmt(p.today.have)} ÷ ${p.today.left} dia${p.today.left > 1 ? 's' : ''} até ${p.src.type === 'vr' ? 'a próxima recarga' : 'o próximo pagamento'})` : `${fmt(p.src.monthly / dimOf(todayStr()))} por dia (÷ ${dimOf(todayStr())} dias do mês)`) : `${fmt(p.src.monthly)} no dia ${p.src.payday}`}`;
+    $('#pocket-sub').textContent = `Hoje: ${p.today.bal < 0 ? '−' : ''}${fmt(Math.abs(p.today.bal))} · ${p.src.mode === 'daily' ? (p.left ? `${fmt(p.today.share)} por dia (saldo atual ${fmt(p.today.total)} ÷ ${p.today.left} dia${p.today.left > 1 ? 's' : ''} que falta${p.today.left > 1 ? 'm' : ''} no mês)` : `${fmt(p.src.monthly / dimOf(todayStr()))} por dia (÷ ${dimOf(todayStr())} dias do mês)`) : `${fmt(p.src.monthly)} no dia ${p.src.payday}`}`;
     const days = p.days.slice(-31);
     setChart('pocket', $('#chart-pocket'), {
       type: 'bar',
       data: { labels: days.map(d => `${+d.d.slice(8)}/${+d.d.slice(5, 7)}`), datasets: [{ data: days.map(d => d.bal), backgroundColor: days.map(d => d.bal < 0 ? '#ff7a6b' : '#5ee49a'), borderRadius: 5, borderSkipped: false, maxBarThickness: 14 }] },
       options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { ...tooltip, callbacks: { title: it => dayLabel(days[it[0].dataIndex].d), label: c => `Fechou o dia em ${fmt(c.parsed.y)}` } } }, scales: { ...axes(), x: { ...axes().x, ticks: { maxTicksLimit: 6, maxRotation: 0 } } } },
     });
-    $('#pocket-days').innerHTML = (p.left ? `<div class="dt-row dt-head"><span>Dia</span><span>Tinha</span><span>Por dia</span><span>Saiu</span><span>Sobrou</span></div>` +
-      [...p.days].reverse().slice(0, 62).map(d => `<div class="dt-row ${d.mark ? 'mk ' + d.mark : ''}" ${d.mark ? `data-mk="${d.d}"` : ''}><span>${d.d === todayStr() ? 'Hoje' : `${pad(+d.d.slice(8))}/${d.d.slice(5, 7)}`}${d.mark ? `<i>${d.mark === 'adj' ? 'real' : 'já tinha'}</i>` : d.inc ? `<i>${p.src.type === 'vr' ? 'recarga' : 'entrou'}</i>` : ''}</span><span>${fmt(d.have)}</span><span class="pos">${fmt(d.share)}</span><span class="neg">${d.out ? '−' + fmt(d.out) : '—'}</span><b class="${d.bal < 0 ? 'neg' : ''}">${d.bal < 0 ? '−' : ''}${fmt(Math.abs(d.bal))}</b></div>`).join('') : '') + (p.left ? '' : `<div class="dt-row dt-head"><span>Dia</span><span>Veio de ontem</span><span>Entrou</span><span>Saiu</span><span>Fechou</span></div>` +
+    $('#pocket-days').innerHTML = (p.left ? `<div class="dt-row dt-head"><span>Dia</span><span>Tinha</span><span>Saiu</span><span>Sobrou</span><span>Por dia</span></div>` +
+      [...p.days].reverse().slice(0, 62).map(d => `<div class="dt-row ${d.mark ? 'mk ' + d.mark : ''}" ${d.mark ? `data-mk="${d.d}"` : ''}><span>${d.d === todayStr() ? 'Hoje' : `${pad(+d.d.slice(8))}/${d.d.slice(5, 7)}`}${d.mark ? `<i>${d.mark === 'adj' ? 'real' : 'já tinha'}</i>` : d.inc ? `<i>${p.src.type === 'vr' ? 'recarga' : 'entrou'}</i>` : ''}</span><span>${fmt(d.have)}</span><span class="neg">${d.out ? '−' + fmt(d.out) : '—'}</span><span class="${d.bal < 0 ? 'neg' : ''}">${d.bal < 0 ? '−' : ''}${fmt(Math.abs(d.bal))}</span><b class="pos">${fmt(d.share)}</b></div>`).join('') : '') + (p.left ? '' : `<div class="dt-row dt-head"><span>Dia</span><span>Veio de ontem</span><span>Entrou</span><span>Saiu</span><span>Fechou</span></div>` +
       [...p.days].reverse().slice(0, 62).map(d => `<div class="dt-row ${d.mark ? 'mk ' + d.mark : ''}" ${d.mark ? `data-mk="${d.d}"` : ''}><span>${d.d === todayStr() ? 'Hoje' : `${pad(+d.d.slice(8))}/${d.d.slice(5, 7)}`}${d.mark ? `<i>${d.mark === 'adj' ? 'real' : d.mark === 'ini' ? 'já tinha' : p.src.type === 'vr' ? 'recarga' : 'pagto'}</i>` : ''}</span><span class="${d.open < 0 ? 'neg' : ''}">${sign(d.open)}</span><span class="pos">+${fmt(d.inc)}</span><span class="neg">${d.out ? '−' + fmt(d.out) : '—'}</span><b class="${d.bal < 0 ? 'neg' : ''}">${d.bal < 0 ? '−' : ''}${fmt(Math.abs(d.bal))}</b></div>`).join(''));
     // recarga chegou e ainda não sabemos quanto sobrou
     const isVr = p.src.type === 'vr', word = isVr ? 'recarga' : 'pagamento';
@@ -1978,7 +2019,7 @@
     $('#cycle-box').classList.toggle('hidden', inc.mode !== 'daily' || inc.type === 'invest');
     $('#divide-toggle').classList.toggle('on', left);
     $('#divide-desc').textContent = left
-      ? `Cada dia vale o que sobrou ÷ os dias que faltam até ${vr ? 'a próxima recarga' : 'o próximo pagamento'}. Ex.: sobraram R$ 20 com 15 dias pela frente → R$ 1,33 por dia.${vr ? ' Acabou, fica zero (nunca negativo).' : ''}`
+      ? `Por dia = saldo atual ÷ dias que faltam no mês. Ex.: R$ 20 no dia 16 de um mês de 30 → R$ 20 ÷ 15 = R$ 1,33 por dia.${vr ? ' Acabou, fica zero (nunca negativo).' : ''}`
       : 'Desligado: valor do mês ÷ 30 ou 31, um pedaço igual todo dia.';
     $('#cycle-toggle-row').classList.toggle('hidden', left);
     $('#cycle-toggle').classList.toggle('on', !!inc.cycle);
@@ -2007,7 +2048,7 @@
     const dl = daysLeft({ payday: parseInt($('#inc-cycle-day').value, 10) || 1 }, today);
     $('#inc-preview').textContent = !m ? '' : inc.mode === 'daily'
       ? (lft
-        ? `Entra ${fmt(m)} no dia ${parseInt($('#inc-cycle-day').value, 10) || 1}. Hoje faltam ${dl} dia${dl > 1 ? 's' : ''} até ${inc.type === 'vr' ? 'a próxima recarga' : 'o próximo pagamento'}: se tivesse ${fmt(m)} agora, daria ${fmt(m / dl)} por dia.`
+        ? `Entra ${fmt(m)} no dia ${parseInt($('#inc-cycle-day').value, 10) || 1}. Hoje faltam ${dl} dia${dl > 1 ? 's' : ''} no mês: com ${fmt(m)} de saldo, daria ${fmt(m / dl)} por dia.`
         : `Em ${MES_LONGO[new Date().getMonth()]} (${dim} dias): ${fmt(m / dim)} por dia. Num mês de ${dim === 31 ? 30 : 31} dias: ${fmt(m / (dim === 31 ? 30 : 31))} por dia.`)
       : inc.mode === 'payday' ? `Entra ${fmt(m)} todo dia ${$('#inc-payday').value || 1} (ou no último dia, em meses mais curtos).`
       : 'Não entra nas contas. Fica só registrado aqui.';
@@ -2701,6 +2742,7 @@
     if (pickDone) { pickDone(null); return true; }
     if (!$('#multi-sheet').classList.contains('hidden')) { closeMulti(); return true; }
     if (!$('#parc-sheet').classList.contains('hidden')) { closeParc(); return true; }
+    if (!$('#sub-sheet').classList.contains('hidden')) { closeSub(); return true; }
     if (!$('#info-sheet').classList.contains('hidden')) { closeInfo(); return true; }
     if (!$('#inc-sheet').classList.contains('hidden')) { closeInc(); return true; }
     if (!$('#inv-sheet').classList.contains('hidden')) { closeInv(); return true; }
@@ -2896,15 +2938,20 @@
   const mShort = k => `${MES[+k.slice(5, 7) - 1]}/${k.slice(2, 4)}`;
   const PARC_RE = /(?:\bparc(?:ela)?\.?\s*)?\b(\d{1,2})\s*(?:\/|\bde\b)\s*(\d{1,2})\b/i;
   // procura nos extratos compras com "03/10", "Parc 3/10", "parcela 3 de 10"…
+  function parcParse(t) {
+    const m = String(t.desc).match(PARC_RE); if (!m) return null;
+    const k = +m[1], n = +m[2];
+    if (!(n >= 2 && n <= 48 && k >= 1 && k <= n)) return null;
+    const name = String(t.desc).replace(m[0], '').replace(/\s{2,}/g, ' ').replace(/[-–·|]+\s*$/, '').trim() || t.desc;
+    return { k, n, name, key: `${norm(name)}|${t.bank}|${n}|${Math.abs(t.amount).toFixed(2)}` };
+  }
+  const parcKeyOf = t => parcParse(t)?.key || null;
   function foundParcels() {
     const groups = {};
     for (const t of db.txs) {
       if (t.off || t.amount >= 0) continue;
-      const m = String(t.desc).match(PARC_RE); if (!m) continue;
-      const k = +m[1], n = +m[2];
-      if (!(n >= 2 && n <= 48 && k >= 1 && k <= n)) continue;
-      const name = String(t.desc).replace(m[0], '').replace(/\s{2,}/g, ' ').replace(/[-–·|]+\s*$/, '').trim() || t.desc;
-      const key = `${norm(name)}|${t.bank}|${n}|${Math.abs(t.amount).toFixed(2)}`;
+      const pp = parcParse(t); if (!pp) continue;
+      const { k, n, name, key } = pp;
       const g = groups[key];
       if (!g || k > g.k) groups[key] = { key, name, k, n, v: Math.abs(t.amount), date: t.date, bank: t.bank, cat: t.cat };
     }
@@ -2914,7 +2961,20 @@
       .map(g => ({ ...g, first: addMonths(g.date.slice(0, 7), -(g.k - 1)) }))
       .sort((a, b) => (b.n - b.k) - (a.n - a.k));
   }
+  var parcTab = 'parc'; // var: pode ser lida pelo título antes desta linha rodar
+  $('#parc-tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; parcTab = b.dataset.tab; render(); renderTop(); window.scrollTo({ top: 0 }); });
+  // saldo disponível agora: os saldos do dia (renda) ou, sem renda cadastrada, o saldo das contas (sem cartão de crédito)
+  function availableNow() {
+    const ps = pockets().filter(p => !p.ended);
+    if (ps.length) return { v: r2(ps.reduce((a, p) => a + (p.left ? p.today.total : p.today.bal), 0)), from: 'saldos do dia' };
+    const a = active();
+    return { v: r2(db.banks.filter(b => b.type !== 'credito').reduce((s, b) => s + (+b.initial || 0) + a.filter(t => t.bank === b.id).reduce((x, t) => x + t.amount, 0), 0)), from: 'contas' };
+  }
   function renderParcels() {
+    $$('#parc-tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === parcTab));
+    $('#parc-pane').classList.toggle('hidden', parcTab !== 'parc');
+    $('#subs-pane').classList.toggle('hidden', parcTab !== 'subs');
+    if (parcTab === 'subs') { renderSubs(); return; }
     const today = todayStr(), month = today.slice(0, 7);
     const all = parcs().map(p => ({ p, s: parcStatus(p) }));
     const live = all.filter(x => !x.s.done).sort((a, b) => a.s.last.localeCompare(b.s.last));
@@ -2924,9 +2984,15 @@
     const per = months.map(k => r2(all.reduce((a, { p }) => { let v = 0; for (let i = 0; i < p.n; i++) if (parcDate(p, i).slice(0, 7) === k) v += parcValue(p, i); return a + v; }, 0)));
     const leftAll = r2(live.reduce((a, x) => a + x.s.left, 0));
     const lastEnd = live.length ? live[live.length - 1].s.last : null;
+    const av = availableNow();
+    const mLeft = lastEnd ? (+lastEnd.slice(0, 4) - +month.slice(0, 4)) * 12 + (+lastEnd.slice(5, 7) - +month.slice(5, 7)) + 1 : 0;
+    const freeFrom = lastEnd ? addMonths(lastEnd.slice(0, 7), 1) : null;
+    const dim = dimOf(today), perDay = r2(per[0] / dim);
     $('#parc-hero').innerHTML = all.length ? `<div class="parc-hero">
         <small>Falta pagar</small><b class="ph-big">${fmt(leftAll)}</b>
-        <div class="ph-row"><div><small>Este mês</small><b>${fmt(per[0])}</b></div><div><small>Mês que vem</small><b>${fmt(per[1])}</b></div><div><small>Livre de parcelas</small><b>${lastEnd ? mShort(lastEnd.slice(0, 7)) : '—'}</b></div></div>
+        <div class="ph-row two"><div><small>Saldo disponível</small><b class="${av.v < 0 ? 'neg' : ''}">${av.v < 0 ? '−' : ''}${fmt(Math.abs(av.v))}</b><em>${av.from}</em></div><div><small>Zera as parcelas em</small><b>${lastEnd ? `${mLeft} ${mLeft === 1 ? 'mês' : 'meses'}` : '—'}</b><em>${lastEnd ? `última em ${mShort(lastEnd.slice(0, 7))}` : 'nada a pagar'}</em></div></div>
+        <div class="ph-row"><div><small>Este mês</small><b>${fmt(per[0])}</b></div><div><small>Por dia</small><b>${fmt(perDay)}</b></div><div><small>Mês que vem</small><b>${fmt(per[1])}</b></div></div>
+        ${freeFrom ? `<p class="ph-note">A partir de ${mLong(freeFrom).toLowerCase()} as parcelas chegam a zero: sobram ${fmt(per[0])} por mês (superávit).${av.v >= leftAll ? ' Seu saldo de hoje já cobre tudo o que falta.' : ` Hoje seu saldo cobre ${Math.max(0, Math.round(av.v / leftAll * 100))}% do que falta.`}</p>` : ''}
         <div class="ph-chart"><canvas id="chart-parc"></canvas></div>
       </div>` : `<div class="empty-card"><b>Nenhuma compra parcelada ainda</b><small>Cadastre o que você parcelou (no cartão, no carnê…) e acompanhe quanto falta, quanto pesa em cada mês e quando acaba.</small></div>`;
     if (all.length) setChart('parc', $('#chart-parc'), {
@@ -2934,6 +3000,17 @@
       data: { labels: months.map(mShort), datasets: [{ data: per, backgroundColor: months.map((_, i) => i === 0 ? 'rgba(255,255,255,.9)' : 'rgba(255,255,255,.45)'), borderRadius: 6, borderSkipped: false, maxBarThickness: 18 }] },
       options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { ...tooltip, callbacks: { title: it => mLong(months[it[0].dataIndex]), label: c => `${fmt(c.parsed.y)} em parcelas` } } }, scales: { x: { grid: { display: false }, ticks: { color: 'rgba(255,255,255,.75)', font: { size: 10.5, weight: '700' }, maxRotation: 0, autoSkip: true, maxTicksLimit: 6 }, border: { display: false } }, y: { display: false, beginAtZero: true } } },
     });
+    // opção: dividir o total de parcelas do mês pelos dias do mês
+    const srcs = pocketSources(), cfg = db.parcCfg || {};
+    $('#parc-daily').innerHTML = all.length ? `<div class="parc-daily">
+      <div class="toggle-row" style="margin-top:0"><div class="grow"><b>Dividir as parcelas do mês por dia</b><small>${cfg.daily
+        ? `${fmt(per[0])} de parcelas em ${MES_LONGO[+month.slice(5) - 1]} ÷ ${dim} dias = <b>${fmt(perDay)}</b> por dia${srcs.length ? ', descontados do saldo escolhido abaixo. O que você gastar sai do que sobra.' : '. Cadastre sua renda para descontar de um saldo do dia.'}`
+        : 'Em vez de a fatura pesar de uma vez, o total das parcelas do mês é dividido pelos dias do mês e sai todo dia do seu saldo.'}</small></div>
+        <button type="button" class="switch ${cfg.daily ? 'on' : ''}" id="parc-daily-t" role="switch" aria-label="Dividir as parcelas do mês por dia"><i></i></button></div>
+      ${cfg.daily && srcs.length > 1 ? `<span class="fs-lbl">Sai do saldo</span><div class="pick-row one" id="parc-daily-src">${srcs.map(x => `<button type="button" class="pick ${(cfg.pocket || (srcs.find(y => y.type === 'salario') || srcs[0]).id) === x.id ? 'on' : ''}" data-src="${x.id}">${incTile(x.type)}${esc(x.name)}</button>`).join('')}</div>` : ''}
+    </div>` : '';
+    $('#parc-daily-t')?.addEventListener('click', () => { db.parcCfg = { ...(db.parcCfg || {}), daily: !cfg.daily }; save(); render(); toast(db.parcCfg.daily ? `Parcelas divididas: ${fmt(perDay)} por dia` : 'Parcelas voltam a contar no dia de cada uma'); });
+    $('#parc-daily-src')?.addEventListener('click', e => { const b = e.target.closest('[data-src]'); if (!b) return; db.parcCfg = { ...(db.parcCfg || {}), pocket: b.dataset.src }; save(); render(); });
     const card = ({ p, s }) => {
       const b = bankById(p.bank), pc = Math.round(s.paid / p.n * 100);
       return `<button class="parc-item ${s.done ? 'done' : ''}" data-parc="${p.id}">
@@ -3032,6 +3109,116 @@
     else db.parcs.push({ id: uid(), ...data, createdAt: new Date().toISOString() });
     save(); closeParc(); render();
     toast(`${data.n}× de ${fmt(parcValue(data, 0))} ${pform.editing ? 'atualizada' : 'cadastrada'}`);
+  });
+
+  /* =================== assinaturas =================== */
+  const SUB_RE = /netflix|spotify|deezer|disney|hbo|\bmax\b|prime video|amazon prime|primevideo|globoplay|paramount|star\+|youtube|apple\.com|icloud|google one|google storage|chatgpt|openai|microsoft|office 365|xbox|playstation|psn|nintendo|crunchyroll|twitch|tinder|duolingo|canva|adobe|dropbox|smart ?fit|gympass|wellhub|totalpass|ifood club|uber one|mercado pago.*assin|meli\+|kindle|audible|claro|vivo|tim\b|oi fibra/i;
+  function foundSubs() {
+    const groups = {};
+    for (const t of db.txs) {
+      if (t.off || t.amount >= 0 || t.virtual) continue;
+      if (!(t.cat === 'assinaturas' || SUB_RE.test(t.desc))) continue;
+      if (parcParse(t)) continue;
+      const name = merchant(t.desc), key = `${norm(name)}|${t.bank}`;
+      const g = groups[key] ||= { key, name, bank: t.bank, months: new Set(), last: null };
+      g.months.add(t.date.slice(0, 7));
+      if (!g.last || t.date > g.last.date) g.last = t;
+    }
+    const tracked = new Set(subs().map(x => x.src).filter(Boolean)), ign = new Set(db.subIgnore || []);
+    const recent = addMonths(todayStr().slice(0, 7), -2);
+    return Object.values(groups).filter(g => !tracked.has(g.key) && !ign.has(g.key) && g.last.date.slice(0, 7) >= recent)
+      .map(g => ({ ...g, v: Math.abs(g.last.amount), day: +g.last.date.slice(8), n: g.months.size, cat: g.last.cat === 'outros' ? 'assinaturas' : g.last.cat }))
+      .sort((a, b) => b.n - a.n || b.v - a.v);
+  }
+  function renderSubs() {
+    const today = todayStr();
+    const on = subs().filter(x => !x.end || x.end > today), off = subs().filter(x => x.end && x.end <= today);
+    const month = r2(on.reduce((a, x) => a + +x.value, 0));
+    const nexts = on.map(x => ({ x, d: subNext(x) })).filter(o => o.d).sort((a, b) => a.d.localeCompare(b.d));
+    const thisMonthLeft = r2(nexts.filter(o => o.d.slice(0, 7) === today.slice(0, 7)).reduce((a, o) => a + +o.x.value, 0));
+    $('#subs-hero').innerHTML = subs().length ? `<div class="parc-hero subs">
+        <small>Assinaturas por mês</small><b class="ph-big">${fmt(month)}</b>
+        <div class="ph-row"><div><small>Por ano</small><b>${fmt(month * 12)}</b></div><div><small>Por dia</small><b>${fmt(month / dimOf(today))}</b></div><div><small>Ainda neste mês</small><b>${fmt(thisMonthLeft)}</b></div></div>
+        ${nexts.length ? `<div class="sub-next"><small>Próximas cobranças</small>${nexts.slice(0, 4).map(o => `<div><span>${esc(o.x.name)}</span><span>${o.d === addDays(todayStr(), 1) ? 'amanhã' : `${o.d.slice(8)}/${o.d.slice(5, 7)}`} · <b>${fmt(o.x.value)}</b></span></div>`).join('')}</div>` : ''}
+      </div>` : `<div class="empty-card"><b>Nenhuma assinatura ainda</b><small>Cadastre streaming, apps, academia, internet… e veja quanto custam por mês e por ano, e quando cada uma cobra.</small></div>`;
+    const card = x => {
+      const b = bankById(x.bank), nx = subNext(x), isOff = x.end && x.end <= today;
+      return `<button class="parc-item sub-item ${isOff ? 'done' : ''}" data-sub="${x.id}">
+        <div class="pi-top">${tile(x.cat || 'assinaturas')}<div class="grow"><b>${esc(x.name)}</b><small>${isOff ? `cancelada em ${shortDate(x.end)}` : nx ? `próxima ${dayLabel(nx).toLowerCase()}` : ''}${b ? ' · ' + esc(acctLabel(b)) : ''}${x.post ? '' : ' · só acompanhando'}</small></div>
+          <div class="pi-val"><b>${fmt(x.value)}</b><small>por mês</small></div></div>
+      </button>`;
+    };
+    $('#subs-count').textContent = on.length ? `${on.length} ativa${on.length > 1 ? 's' : ''}` : '';
+    $('#subs-list').innerHTML = on.sort((a, b) => b.value - a.value).map(card).join('');
+    $('#subs-off').classList.toggle('hidden', !off.length);
+    $('#subs-off-n').textContent = off.length ? String(off.length) : '';
+    $('#subs-off-list').innerHTML = off.map(card).join('');
+    const found = foundSubs();
+    $('#subs-found').innerHTML = found.length ? `<div class="parc-found"><div class="pf-head">${svg('file')}<div class="grow"><b>Encontrei ${found.length} possíve${found.length > 1 ? 'is' : 'l'} assinatura${found.length > 1 ? 's' : ''} nos seus extratos</b><small>Acompanhe para ver o total por mês. Como já estão no extrato, não são lançadas de novo.</small></div></div>
+      ${found.slice(0, 8).map(g => `<div class="pf-row" data-key="${esc(g.key)}"><div class="grow"><b>${esc(g.name)}</b><small>${fmt(g.v)} · dia ${g.day}${g.n > 1 ? ` · ${g.n} meses` : ''} · ${esc(acctLabel(bankById(g.bank)) || '')}</small></div><button type="button" class="ghost small" data-sf="ign">Ignorar</button><button type="button" class="cta small" data-sf="add">Acompanhar</button></div>`).join('')}</div>` : '';
+    $('#subs-found').onclick = e => {
+      const b = e.target.closest('[data-sf]'); if (!b) return;
+      const g = found.find(x => x.key === b.closest('[data-key]').dataset.key); if (!g) return;
+      if (b.dataset.sf === 'ign') { db.subIgnore = (db.subIgnore || []).concat(g.key); save(); renderSubs(); return; }
+      db.subs = subs().concat({ id: uid(), name: g.name, value: r2(g.v), day: g.day, start: g.last.date, bank: g.bank, cat: g.cat, post: false, src: g.key, createdAt: new Date().toISOString() });
+      save(); render(); toast(`Acompanhando “${g.name}”`);
+    };
+    $$('#subs-pane [data-sub]').forEach(el => el.addEventListener('click', () => openSub(subs().find(x => x.id === el.dataset.sub))));
+  }
+  const sform = { editing: null, post: true, active: true };
+  function openSub(x) {
+    sform.editing = x || null; sform.post = x ? !!x.post : true; sform.active = x ? !(x.end && x.end <= todayStr()) : true;
+    $('#sub-title').textContent = x ? 'Editar assinatura' : 'Nova assinatura';
+    $('#sub-name').value = x?.name || '';
+    $('#sub-value').value = x ? (+x.value).toFixed(2).replace('.', ',') : '';
+    $('#sub-day').value = x?.day || +todayStr().slice(8);
+    $('#sub-start').value = x?.start || todayStr();
+    const cards = db.banks.filter(b => b.type === 'credito');
+    $('#sub-bank').innerHTML = `<option value="">Nenhum</option>` + db.banks.map(b => `<option value="${b.id}">${esc(acctLabel(b))}</option>`).join('');
+    $('#sub-bank').value = x ? (x.bank || '') : (cards[0]?.id || '');
+    $('#sub-cat').innerHTML = CATS.filter(c => !c.income && !c.neutral).map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+    $('#sub-cat').value = x?.cat || 'assinaturas';
+    $('#sub-delete').classList.toggle('hidden', !x);
+    $('#sub-active-row').classList.toggle('hidden', !x);
+    syncFieldBtns(); syncSub();
+    $('#sub-sheet').classList.remove('hidden'); $('#sub-backdrop').classList.remove('hidden');
+  }
+  const closeSub = () => { $('#sub-sheet').classList.add('hidden'); $('#sub-backdrop').classList.add('hidden'); };
+  function syncSub() {
+    $('#sub-post').classList.toggle('on', sform.post);
+    $('#sub-active').classList.toggle('on', sform.active);
+    // já aparece no extrato importado? então lançar de novo contaria duas vezes
+    const nm = norm($('#sub-name').value.trim()), recent = addDays(todayStr(), -62);
+    const dup = nm.length >= 3 && db.txs.find(t => !t.off && t.amount < 0 && t.date >= recent && norm(t.desc).includes(nm));
+    $('#sub-post-desc').innerHTML = sform.post
+      ? (dup ? `<span class="warn-txt">Encontrei “${esc(dup.desc)}” no seu extrato (${shortDate(dup.date)}). Se ela já vem pelo extrato, desligue para não contar duas vezes.</span>` : 'Entra no extrato como gasto no dia da cobrança. Desligue se ela já vem pelo extrato importado (para não contar duas vezes).')
+      : 'Desligado: só acompanha o valor, sem lançar gastos.';
+    const v = Math.abs(Parsers.parseAmount($('#sub-value').value)), day = Math.min(31, Math.max(1, parseInt($('#sub-day').value, 10) || 1));
+    $('#sub-preview').textContent = isFinite(v) && v > 0 ? `${fmt(v)} todo dia ${day} · ${fmt(v * 12)} por ano.` : 'Digite o valor para ver o resumo.';
+  }
+  $('#sub-new').addEventListener('click', () => openSub(null));
+  $('#sub-close').addEventListener('click', closeSub);
+  $('#sub-backdrop').addEventListener('click', closeSub);
+  ['#sub-value', '#sub-day'].forEach(k => $(k).addEventListener('input', syncSub));
+  $('#sub-post').addEventListener('click', () => { sform.post = !sform.post; syncSub(); });
+  $('#sub-active').addEventListener('click', () => { sform.active = !sform.active; syncSub(); });
+  $('#sub-name').addEventListener('input', () => { if (!sform.editing && SUB_RE.test($('#sub-name').value)) $('#sub-cat').value = 'assinaturas'; syncSub(); });
+  $('#sub-delete').addEventListener('click', async () => {
+    const x = sform.editing; if (!x) return;
+    if (!(await ask({ title: `Excluir “${x.name}”?`, text: x.post ? 'As cobranças lançadas por ela saem do extrato e das contas. Para guardar o histórico, desligue "Assinatura ativa".' : 'Ela deixa de ser acompanhada aqui.', ok: 'Excluir', danger: true }))) return;
+    db.subs = subs().filter(y => y.id !== x.id); save(); closeSub(); render(); toast('Assinatura excluída');
+  });
+  $('#sub-sheet').addEventListener('submit', e => {
+    e.preventDefault();
+    const name = $('#sub-name').value.trim(); if (!name) { $('#sub-name').focus(); toast('Dê um nome à assinatura'); return; }
+    const v = Math.abs(Parsers.parseAmount($('#sub-value').value)); if (!(v > 0) || !isFinite(v)) { $('#sub-value').focus(); toast('Digite o valor por mês'); return; }
+    const x = sform.editing, today = todayStr();
+    const data = { name: name.slice(0, 60), value: r2(v), day: Math.min(31, Math.max(1, parseInt($('#sub-day').value, 10) || 1)), start: $('#sub-start').value || today, bank: $('#sub-bank').value || null, cat: $('#sub-cat').value || 'assinaturas', post: sform.post };
+    data.end = sform.active ? null : (x?.end && x.end <= today ? x.end : today);
+    db.subs ||= [];
+    if (x) Object.assign(db.subs.find(y => y.id === x.id), data); else db.subs.push({ id: uid(), ...data, createdAt: new Date().toISOString() });
+    save(); closeSub(); render();
+    toast(x ? (data.end && !(x.end && x.end <= today) ? `“${data.name}” cancelada: para de cobrar a partir de hoje` : 'Assinatura atualizada') : `${data.name}: ${fmt(data.value)} por mês`);
   });
 
   /* =================== vários lançamentos de uma vez =================== */
