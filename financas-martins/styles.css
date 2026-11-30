@@ -1076,3 +1076,6 @@ details.more .when { justify-content: flex-start; }
 .pl-legend i { width: 9px; height: 9px; border-radius: 3px; }
 .pl-legend b { color: var(--text); font-variant-numeric: tabular-nums; }
 .show-opts { display: grid; gap: 14px; }
+
+.bk-what { margin-top: 8px; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+#dlg-text { white-space: pre-line; }

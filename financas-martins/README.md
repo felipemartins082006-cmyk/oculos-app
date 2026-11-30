@@ -96,6 +96,11 @@ Diferenças em relação ao Android:
 - **Seu mês em blocos** (Início): uma pilastra com o que você tem para gastar (renda livre, sem VR) e, ao
   lado, tijolos empilhados de parcelas, assinaturas e consumo por categoria, com a linha do limite.
   Modo Mês ou Dia; tocar num tijolo mostra o valor e quanto ele pesa.
+- **Backup completo**: o arquivo leva tudo de todos os painéis (lançamentos, compras parceladas,
+  assinaturas, rendas, investimentos e proventos, contas, categorias aprendidas, formas de pagamento,
+  ajustes de saldo, aparência e preferências). O cartão de Backup diz o que vai junto, e a confirmação de
+  restaurar mostra o conteúdo do arquivo antes de substituir. A planilha "Exportar tudo" ganhou as abas
+  Parcelados e Assinaturas (a planilha é para ver; para restaurar use o arquivo de backup).
 - **O que mostrar** (Mais): esconder os blocos, o gráfico "Saldo em conta no tempo" e a aba Patrimônio.
 - **Vários lançamentos de uma vez**: botão "Vários" na janela de lançamento. Mesma data e conta para
   todos; cada linha tem nome, valor e categoria (adivinhada pelo nome). Enter pula para o próximo campo.

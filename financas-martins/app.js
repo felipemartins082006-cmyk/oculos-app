@@ -1719,9 +1719,20 @@
       X.utils.book_append_sheet(wb, sheetFrom(rows, [12, 7, 42, 22, 14, 14, 14, 14], [4, 5, 6, 7], [0]), name);
     }
 
+    // Parcelas e assinaturas
+    if (parcs().length) {
+      const rows = [['Compra', 'Cartão/conta', 'Categoria', 'Parcelas', 'Valor da parcela', 'Total', 'Primeira', 'Última', 'Pagas', 'Falta pagar', 'Lança como gasto']];
+      for (const p of parcs()) { const st = parcStatus(p); rows.push([p.name, acctLabel(bankById(p.bank)) || '', CAT[p.cat]?.name || '', p.n, parcValue(p, 0), p.total, mShort(p.first), mShort(st.last.slice(0, 7)), st.paid, st.left, p.post ? 'Sim' : 'Não']); }
+      X.utils.book_append_sheet(wb, sheetFrom(rows, [28, 20, 18, 9, 14, 14, 10, 10, 8, 14, 14], [4, 5, 9]), 'Parcelados');
+    }
+    if (subs().length) {
+      const rows = [['Assinatura', 'Valor por mês', 'Por ano', 'Dia da cobrança', 'Desde', 'Cartão/conta', 'Categoria', 'Situação', 'Lança como gasto']];
+      for (const x of subs()) rows.push([x.name, +x.value, r2(x.value * 12), x.day, x.start ? toDate(x.start) : '', acctLabel(bankById(x.bank)) || '', CAT[x.cat]?.name || '', x.end && x.end <= todayStr() ? `Cancelada em ${shortDate(x.end)}` : 'Ativa', x.post ? 'Sim' : 'Não']);
+      X.utils.book_append_sheet(wb, sheetFrom(rows, [24, 14, 14, 10, 12, 20, 18, 22, 14], [1, 2], [4]), 'Assinaturas');
+    }
     // Todos
     const allRows = [['Data', 'Hora', 'Conta', 'Tipo de conta', 'Descrição', 'Categoria', 'Valor', 'Origem', 'Situação', 'Itens']];
-    for (const t of everything.concat(groupVirtual(virtualIncome())).sort((a, b) => a.date.localeCompare(b.date))) { const b = bankById(t.bank); allRows.push([toDate(t.date), t.time || '', b?.name || '', TYPES[b?.type]?.name || '', t.desc, CAT[t.cat]?.name || '', t.amount, t.virtual ? 'Renda automática' : t.source === 'manual' ? 'Manual' : 'Extrato', t.off ? 'Desligado' : 'Ativo', (t.items || []).map(it => `${it.name} ${fmt(it.v)}`).join('; ')]); }
+    for (const t of everything.concat(groupVirtual(virtualIncome()), virtualParcels(), virtualSubs()).sort((a, b) => a.date.localeCompare(b.date))) { const b = bankById(t.bank); allRows.push([toDate(t.date), t.time || '', b?.name || '', TYPES[b?.type]?.name || '', t.desc, CAT[t.cat]?.name || '', t.amount, t.parc ? 'Parcela' : t.sub ? 'Assinatura' : t.virtual ? 'Renda automática' : t.source === 'manual' ? 'Manual' : 'Extrato', t.off ? 'Desligado' : 'Ativo', (t.items || []).map(it => `${it.name} ${fmt(it.v)}`).join('; ')]); }
     X.utils.book_append_sheet(wb, sheetFrom(allRows, [12, 7, 18, 18, 42, 22, 14, 10, 11, 50], [6], [0]), 'Todos os lançamentos');
 
     const b64 = X.write(wb, { bookType: 'xlsx', type: 'base64', cellDates: true });
@@ -2649,10 +2660,20 @@
     save();
     return buildPayload();
   }
+  // o que cada painel tem (para mostrar antes de salvar/restaurar)
+  function dataSummary(d) {
+    const n = (a, one, many) => a ? `${a} ${a === 1 ? one : many}` : '';
+    const inv = d?.invest?.holdings?.length || 0;
+    return [n(d?.txs?.length || 0, 'lançamento', 'lançamentos'), n(d?.parcs?.length || 0, 'compra parcelada', 'compras parceladas'), n(d?.subs?.length || 0, 'assinatura', 'assinaturas'),
+      n(d?.incomes?.length || 0, 'renda', 'rendas'), n(inv, 'investimento', 'investimentos'), n(d?.banks?.length || 0, 'conta', 'contas')].filter(Boolean);
+  }
+  const prefKeys = id => [`${spaceKey(id)}:pay`, `${spaceKey(id)}:lastBank`];
   function buildPayload() {
     return {
       app: 'financas-martins', version: 3, exportedAt: new Date().toISOString(), active: spaces.active,
-      spaces: spaces.list.map(s => ({ id: s.id, name: s.name, color: s.color, data: s.id === spaces.active ? db : load(s.id), theme: readTheme(s.id), wall: wallCache[s.id] || null })),
+      spaces: spaces.list.map(s => ({ id: s.id, name: s.name, color: s.color, data: s.id === spaces.active ? db : load(s.id), theme: readTheme(s.id), wall: wallCache[s.id] || null,
+        prefs: Object.fromEntries(prefKeys(s.id).map(k => { try { return [k.slice(spaceKey(s.id).length), localStorage.getItem(k)]; } catch (e) { return [k, null]; } }).filter(([, v]) => v != null)) })),
+      period: ui.period,
     };
   }
   const backupName = () => `financas-backup-${todayStr()}-${nowTime().replace(':', 'h')}.json`;
@@ -2723,6 +2744,9 @@
     $('#bk-status').innerHTML = bk.last
       ? `<span class="bk-dot ${daysSince(bk.last) < 7 ? 'ok' : 'late'}"></span>Último backup: <b>${fmtWhen(bk.last)}</b>${autoOk && bk.folder ? `<br><small>Próximo automático: ${nextAutoText()}</small>` : ''}`
       : `<span class="bk-dot late"></span>Nenhum backup salvo ainda`;
+    const allData = spaces.list.map(s => s.id === spaces.active ? db : load(s.id));
+    const sum = dataSummary({ txs: allData.flatMap(d => d.txs || []), parcs: allData.flatMap(d => d.parcs || []), subs: allData.flatMap(d => d.subs || []), incomes: allData.flatMap(d => d.incomes || []), invest: { holdings: allData.flatMap(d => d.invest?.holdings || []) }, banks: allData.flatMap(d => d.banks || []) });
+    $('#bk-status').innerHTML += `<div class="bk-what">O backup leva tudo${spaces.list.length > 1 ? ` dos ${spaces.list.length} painéis` : ''}: ${sum.join(', ') || 'nada ainda'}, além de categorias aprendidas, formas de pagamento, ajustes de saldo, aparência e preferências.</div>`;
     const t = $('#auto-toggle');
     t.classList.toggle('on', !!autoOk); t.setAttribute('aria-checked', String(!!autoOk));
     $('#auto-title').textContent = canAutoFolder() ? `Backup automático a cada ${AUTO_H} horas` : 'Lembrete de backup toda semana';
@@ -2770,17 +2794,19 @@
   }));
   async function restoreBackup(d) {
     if (Array.isArray(d.spaces) && d.spaces.length) {
-      const n = d.spaces.reduce((a, s) => a + (s.data?.txs?.length || 0), 0);
       const when = d.exportedAt ? ` de ${fmtWhen(d.exportedAt)}` : '';
-      if (!(await ask({ title: 'Restaurar este backup?', text: `Backup${when}: ${d.spaces.length} painel${d.spaces.length > 1 ? 'éis' : ''} e ${n} lançamentos. Tudo o que está neste celular agora será substituído.`, ok: 'Restaurar', danger: true, icon: 'file' }))) return;
+      const what = d.spaces.map(s => `${d.spaces.length > 1 ? `• ${s.name}: ` : ''}${dataSummary(s.data).join(', ') || 'vazio'}`).join('\n');
+      if (!(await ask({ title: 'Restaurar este backup?', text: `Backup${when}${d.spaces.length > 1 ? ` com ${d.spaces.length} painéis` : ''}:\n${what}\n\nTudo o que está neste celular agora será substituído.`, ok: 'Restaurar', danger: true, icon: 'file' }))) return;
       for (const s of spaces.list) { try { localStorage.removeItem(spaceKey(s.id)); } catch (err) { /* */ } }
       spaces = { active: d.spaces.some(s => s.id === d.active) ? d.active : d.spaces[0].id, list: d.spaces.map(s => ({ id: s.id, name: s.name, color: s.color || SPACE_COLORS[0] })) };
       for (const s of d.spaces) {
         try { localStorage.setItem(spaceKey(s.id), JSON.stringify(migrate(s.data || emptyDb()))); } catch (err) { /* */ }
         if (s.theme) writeTheme(s.id, s.theme); else { try { localStorage.removeItem(themeKey(s.id)); } catch (err) { /* */ } }
         if (s.wall) { wallCache[s.id] = s.wall; idbWall.set(s.id, s.wall).catch(() => {}); }
+        for (const [k, v] of Object.entries(s.prefs || {})) { try { localStorage.setItem(spaceKey(s.id) + k, v); } catch (err) { /* */ } }
       }
       saveSpaces();
+      if (d.period && PERIODS[d.period]) { ui.period = d.period; try { localStorage.setItem(STORE_KEY + ':period', d.period); } catch (err) { /* */ } }
     } else if (Array.isArray(d.txs) && Array.isArray(d.banks)) {
       if (!(await ask({ title: 'Restaurar este backup?', text: `Backup antigo com ${d.txs.length} lançamentos. Os dados do painel “${currentSpace().name}” serão substituídos.`, ok: 'Restaurar', danger: true, icon: 'file' }))) return;
       try { localStorage.setItem(spaceKey(spaces.active), JSON.stringify(migrate(d))); } catch (err) { /* */ }
