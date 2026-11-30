@@ -353,7 +353,10 @@
     const v = +s.invest.value || 0;
     return r2(s.invest.mode === 'amount' ? Math.min(s.monthly, Math.max(0, v)) : s.monthly * Math.min(100, Math.max(0, v)) / 100);
   };
-  const freeMonthly = s => r2((+s.monthly || 0) - investPart(s));
+  // caixinhas: partes da renda guardadas todo mês (em R$ ou em % da renda)
+  const boxValue = (s, x) => r2(x.mode === 'pct' ? (+s.monthly || 0) * Math.min(100, Math.max(0, +x.value || 0)) / 100 : Math.max(0, +x.value || 0));
+  const boxesPart = s => r2((s?.boxes || []).reduce((a, x) => a + boxValue(s, x), 0));
+  const freeMonthly = s => r2(Math.max(0, (+s.monthly || 0) - investPart(s) - boxesPart(s)));
   // fonte automática "Rendimentos dos investimentos" (só quando a chave está ligada)
   function investSource() {
     const iv = db.invest; if (!iv?.count?.on) return null;
@@ -625,6 +628,7 @@
     const has = hasData();
     renderNag();
     renderIncomeCard();
+    renderThermo();
     renderPillar();
     $('#wealth-card').classList.toggle('hidden', !showOpt('wealth'));
     $('#empty-state').classList.toggle('hidden', has);
@@ -1609,6 +1613,7 @@
     save(); $('#method-new-name').value = ''; renderMethods(); toast(`“${name}” adicionada às formas de pagamento`);
   });
   const SHOW_OPTS = [
+    ['thermo', 'Termômetro das finanças no Início', 'Dinheiro, VR e geral: se você está indo bem ou gastando demais'],
     ['pillar', 'Blocos do mês no Início', 'Pilastra com o que você tem × parcelas, assinaturas e consumo'],
     ['wealth', 'Gráfico “Saldo em conta no tempo”', 'A linha de subida e descida do saldo no Início'],
     ['pat', 'Aba Patrimônio nos investimentos', 'O crescimento do patrimônio dia a dia com os proventos'],
@@ -2105,6 +2110,106 @@
     }
     return out;
   }
+  /* ---------- Termômetros: dinheiro, VR e geral ----------
+     Nota de 0 a 100 juntando três coisas:
+     • ritmo: quanto do livre já foi gasto × o esperado até hoje (no dia 15 de 30, o esperado é metade)
+     • saldo do dia: no vermelho tira pontos (cada "dia de gasto" no negativo pesa), no azul dá um bônus
+     • velocidade: melhor ou pior que no mesmo dia do mês passado */
+  const THERMO_LEVELS = [
+    { min: 85, name: 'Indo muito bem', short: 'Muito bem', color: '#22c55e', glow: '#4ade80', tip: 'Gastando bem menos que o ritmo do mês. Continue assim.' },
+    { min: 70, name: 'Bem', short: 'Bem', color: '#84cc16', glow: '#bef264', tip: 'Dentro do ritmo. Dá para manter.' },
+    { min: 55, name: 'Atenção', short: 'Atenção', color: '#eab308', glow: '#fde047', tip: 'Um pouco acima do ritmo. Segure os próximos dias.' },
+    { min: 40, name: 'Gastando muito', short: 'Gastando muito', color: '#f97316', glow: '#fdba74', tip: 'Gastando mais rápido do que o dinheiro entra.' },
+    { min: 25, name: 'Muito gasto', short: 'Muito gasto', color: '#ef4444', glow: '#fca5a5', tip: 'Bem acima do que tem. Hora de frear.' },
+    { min: 0, name: 'Crítico: gastando muito mais do que tem', short: 'Crítico', color: '#b91c1c', glow: '#f87171', tip: 'No vermelho e sem recuperar. Só o essencial até o fim do mês.' },
+  ];
+  const levelOf = sc => THERMO_LEVELS.find(l => sc >= l.min);
+  const lerp = (x, pts) => { if (x <= pts[0][0]) return pts[0][1]; for (let i = 1; i < pts.length; i++) if (x <= pts[i][0]) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i]; return y0 + (y1 - y0) * (x - x0) / (x1 - x0); } return pts[pts.length - 1][1]; };
+  function usedUntil(month, scope, dayN) {
+    const vr = scope === 'vr', lim = `${month}-${pad(dayN)}`;
+    let v = 0;
+    for (const t of db.txs) {
+      if (t.date.slice(0, 7) !== month || t.date > lim) continue;
+      if (vr ? !(!t.off && t.amount < 0 && !isNeutral(t) && isVRtx(t)) : !consumes(t)) continue;
+      v -= t.amount;
+    }
+    return r2(v);
+  }
+  function thermoData(scope) {
+    const today = todayStr(), month = today.slice(0, 7), day = +today.slice(8), dim = dimOf(today);
+    const P = pillarData(month, 'month', scope, 'cat');
+    if (!P.hasIncome) return null;
+    const free = P.free, used = P.used, f = day / dim, expected = r2(free * f);
+    const pace = expected > 0 ? used / expected : (used > 0 ? 9 : 0);
+    let score = lerp(pace, [[0.6, 100], [0.85, 88], [1, 75], [1.15, 60], [1.35, 45], [1.7, 28], [2.2, 12], [3, 0]]);
+    // saldo do dia (os saldos das rendas desse tipo)
+    const ps = pockets().filter(p => !p.ended && (scope === 'vr' ? p.src.type === 'vr' : p.src.type !== 'vr' && p.src.type !== 'invest'));
+    const bal = r2(ps.reduce((a, p) => a + (p.left ? p.today.total : p.today.bal), 0));
+    const daily = free / dim || 1, balDays = bal / daily;
+    const balAdj = balDays < 0 ? -Math.min(40, Math.abs(balDays) * 4) : Math.min(8, balDays);
+    // velocidade: comparado ao mesmo dia do mês passado
+    const prev = addMonths(month, -1), Pp = pillarData(prev, 'month', scope, 'cat');
+    const prevPace = Pp.free > 0 ? usedUntil(prev, scope, Math.min(day, dimOf(prev + '-01'))) / (Pp.free * Math.min(day, dimOf(prev + '-01')) / dimOf(prev + '-01')) : null;
+    const trendAdj = prevPace == null ? 0 : Math.max(-10, Math.min(10, (prevPace - pace) * 20));
+    score = Math.round(Math.max(0, Math.min(100, score + balAdj + trendAdj)));
+    // já passou do livre do mês inteiro: no máximo "Muito gasto"; passou mais de 30%: crítico
+    if (free > 0 && used > free) score = Math.min(score, used > free * 1.3 ? 18 : 35);
+    const left = r2(free - used), daysLeft = dim - day + 1, perDay = r2(left / daysLeft);
+    return { scope, score, level: levelOf(score), free, used, expected, pace, bal, balDays, prevPace, trendAdj, perDay, normalDay: r2(free / dim), daysLeft, boxes: P.vr ? [] : boxesSummary() };
+  }
+  function boxesSummary() {
+    const out = [];
+    for (const s0 of incomes()) {
+      if (s0.mode === 'off') continue;
+      if (s0.invest?.on) out.push({ name: 'Investir', v: investPart(s0), color: '#38d9a9' });
+      (s0.boxes || []).forEach((x, i) => {
+        const v = boxValue(s0, x), since = x.since || s0.start || todayStr();
+        const months = Math.max(1, (+todayStr().slice(0, 4) - +since.slice(0, 4)) * 12 + (+todayStr().slice(5, 7) - +since.slice(5, 7)) + 1);
+        out.push({ name: x.name, v, saved: r2(v * months), color: ['#ffb84d', '#8fb8ff', '#f78fb3', '#c084fc', '#ffd166', '#7ee8fa'][i % 6] });
+      });
+    }
+    return out;
+  }
+  let thermoSel = null;
+  function renderThermo() {
+    const el = $('#thermo-card');
+    if (!showOpt('thermo')) { el.classList.add('hidden'); return; }
+    const cash = thermoData('cash'), vr = thermoData('vr');
+    if (!cash && !vr) { el.classList.add('hidden'); return; }
+    // geral: média pesada pelo tamanho de cada um
+    const parts = [cash, vr].filter(Boolean), wsum = parts.reduce((a, t) => a + Math.max(1, t.free), 0);
+    const gScore = Math.round(parts.reduce((a, t) => a + t.score * Math.max(1, t.free), 0) / wsum);
+    const all = { scope: 'all', score: gScore, level: levelOf(gScore), free: r2(parts.reduce((a, t) => a + t.free, 0)), used: r2(parts.reduce((a, t) => a + t.used, 0)), perDay: r2(parts.reduce((a, t) => a + t.perDay, 0)), bal: r2(parts.reduce((a, t) => a + t.bal, 0)) };
+    const list = [cash && { ...cash, title: 'Dinheiro' }, vr && { ...vr, title: 'VR' }, { ...all, title: 'Geral' }].filter(Boolean);
+    const worst = list.reduce((a, t) => t.score < a.score ? t : a, list[0]);
+    el.classList.remove('hidden');
+    el.style.setProperty('--alarm', worst.score < 40 ? String(Math.min(1, (40 - worst.score) / 40)) : '0');
+    el.classList.toggle('alarm', worst.score < 25);
+    const tube = t => {
+      const lv = t.level, pct = Math.max(4, t.score);
+      return `<button type="button" class="th ${thermoSel === t.scope ? 'on' : ''} ${t.score < 25 ? 'crit' : ''}" data-th="${t.scope}" style="--c:${lv.color};--g:${lv.glow}">
+        <div class="th-tube"><div class="th-scale">${[100, 75, 50, 25].map(v => `<i style="bottom:${v}%"></i>`).join('')}</div><div class="th-fill" style="height:${pct}%"></div></div>
+        <div class="th-bulb"><b>${t.score}</b></div>
+        <span class="th-t">${t.title}</span><span class="th-l">${lv.short}</span></button>`;
+    };
+    const sel = list.find(t => t.scope === thermoSel);
+    const detail = sel ? (() => {
+      const t = sel, lv = t.level;
+      if (t.scope === 'all') return `<b style="color:${lv.color}">${lv.name}</b><small>Juntando dinheiro e VR: ${fmt(t.used)} gastos de ${fmt(t.free)} livres no mês. Saldo do dia somado: ${t.bal < 0 ? '−' : ''}${fmt(Math.abs(t.bal))}.</small><small>Para os dois voltarem ao verde: até <b>${fmt(Math.max(0, t.perDay))}/dia</b> somando dinheiro e VR.</small>`;
+      const exp = t.expected ? Math.round(t.used / t.expected * 100) : 0;
+      return `<b style="color:${lv.color}">${lv.name}</b><small>${lv.tip}</small>
+        <div class="th-crit"><span>Ritmo</span><b>${fmt(t.used)} de ${fmt(t.expected)} esperados até hoje (${exp}%)</b></div>
+        <div class="th-crit"><span>Saldo do dia</span><b class="${t.bal < 0 ? 'neg' : 'pos'}">${t.bal < 0 ? '−' : ''}${fmt(Math.abs(t.bal))}${t.bal < 0 ? ` · ${Math.abs(t.balDays).toFixed(1).replace('.', ',')} dias no vermelho` : ''}</b></div>
+        <div class="th-crit"><span>Velocidade</span><b class="${t.trendAdj > 0 ? 'pos' : t.trendAdj < 0 ? 'neg' : ''}">${t.prevPace == null ? 'sem mês anterior para comparar' : t.trendAdj > 0.5 ? 'melhor que no mês passado ▲' : t.trendAdj < -0.5 ? 'pior que no mês passado ▼' : 'igual ao mês passado'}</b></div>
+        <div class="th-goal ${t.perDay < t.normalDay * 0.5 ? 'hard' : ''}">${t.perDay > 0 ? `Para fechar o mês no azul: gaste até <b>${fmt(t.perDay)}/dia</b> nos ${t.daysLeft} dias que faltam (o normal seria ${fmt(t.normalDay)}/dia).` : `O livre do mês já acabou: passou ${fmt(-t.perDay * t.daysLeft)}. Só o essencial até virar o mês.`}</div>`;
+    })() : `<small>${worst.score >= 70 ? 'Tudo sob controle.' : `${worst.title}: ${worst.level.tip}`} Toque num termômetro para ver o porquê.</small>`;
+    const boxes = cash?.boxes || [];
+    el.innerHTML = `<div class="card-head"><div><h3>Termômetro das finanças</h3><p>Ritmo de gasto, saldo do dia e se está melhorando</p></div></div>
+      <div class="th-row" style="grid-template-columns:repeat(${list.length}, 1fr)">${list.map(tube).join('')}</div>
+      <div class="th-detail">${detail}</div>
+      ${boxes.length ? `<div class="th-boxes"><span class="fs-lbl">Caixinhas do mês</span><div>${boxes.map(x => `<span class="th-box"><i style="background:${x.color}"></i>${esc(x.name)} <b>${fmt(x.v)}</b>${x.saved ? `<small>guardado: ${fmt(x.saved)}</small>` : ''}</span>`).join('')}</div></div>` : ''}`;
+    el.onclick = e => { const b = e.target.closest('[data-th]'); if (b) { thermoSel = thermoSel === b.dataset.th ? null : b.dataset.th; if (navigator.vibrate) navigator.vibrate(6); renderThermo(); } };
+  }
   function renderPillar() {
     const el = $('#pillar-card');
     if (!showOpt('pillar')) { el.classList.add('hidden'); return; }
@@ -2468,7 +2573,7 @@
     renderConsol($('#consol-renda'));
   }
 
-  const inc = { editing: null, type: 'salario', mode: 'daily', split: { on: false, mode: 'pct', value: '' } };
+  const inc = { editing: null, type: 'salario', mode: 'daily', split: { on: false, mode: 'pct', value: '' }, boxes: [] };
   function openInc(src, type) {
     if (!src && !type) return;
     inc.editing = src || null;
@@ -2494,6 +2599,8 @@
     $('#inc-bank').value = src ? (src.bank || '') : (pref?.id || '');
     $('#inc-delete').classList.toggle('hidden', !src);
     inc.split = { on: !!src?.invest?.on, mode: src?.invest?.mode || 'pct', value: src?.invest?.value ?? '' };
+    inc.boxes = (src?.boxes || []).map(x => ({ ...x, value: String(x.value ?? '').replace('.', ',') }));
+    drawBoxes();
     $('#split-value').value = inc.split.value === '' ? '' : String(inc.split.value).replace('.', ',');
     syncInc();
     $('#inc-sheet').classList.remove('hidden'); $('#inc-backdrop').classList.remove('hidden');
@@ -2536,7 +2643,11 @@
     const gross = incMonthly();
     const sv = Parsers.parseAmount($('#split-value').value);
     const part = canSplit && inc.split.on ? investPart({ monthly: gross, invest: { on: true, mode: inc.split.mode, value: isFinite(sv) ? sv : 0 } }) : 0;
-    const m = r2(gross - part), today = todayStr(), dim = dimOf(today);
+    const boxesV = (inc.type === 'salario' || inc.type === 'extra') ? boxesPart({ monthly: gross, boxes: inc.boxes.map(x => ({ ...x, value: Parsers.parseAmount(x.value) || 0 })) }) : 0;
+    const m = r2(Math.max(0, gross - part - boxesV)), today = todayStr(), dim = dimOf(today);
+    $('#inc-boxes-box').classList.toggle('hidden', !(inc.type === 'salario' || inc.type === 'extra'));
+    $('#box-dist').innerHTML = gross && (part || boxesV) ? `<div class="bd-bar">${part ? `<i style="flex:${part};background:#38d9a9" title="Investir"></i>` : ''}${inc.boxes.map((x, i) => { const v = boxValue({ monthly: gross }, { ...x, value: Parsers.parseAmount(x.value) || 0 }); return v ? `<i style="flex:${v};background:${BOX_COLORS[i % BOX_COLORS.length]}"></i>` : ''; }).join('')}${m ? `<i style="flex:${m};background:var(--in)"></i>` : ''}</div>
+      <div class="bd-leg">${part ? `<span><i style="background:#38d9a9"></i>Investir ${fmt(part)}</span>` : ''}${inc.boxes.map((x, i) => { const v = boxValue({ monthly: gross }, { ...x, value: Parsers.parseAmount(x.value) || 0 }); return v ? `<span><i style="background:${BOX_COLORS[i % BOX_COLORS.length]}"></i>${esc(x.name || 'Caixinha')} ${fmt(v)}</span>` : ''; }).join('')}<span><i style="background:var(--in)"></i><b>Livre ${fmt(m)}</b> (${fmt(m / dim)}/dia)</span></div>` : '';
     $('#split-preview').innerHTML = canSplit && inc.split.on && gross ? `<b>${fmt(part)}</b> vai para investimentos (${pct(gross ? part / gross : 0)}) · <b>${fmt(m)}</b> fica livre para o dia a dia` : '';
     const lft = inc.mode === 'daily' && inc.type !== 'invest' && inc.divide === 'left';
     const dl = daysLeft({ payday: parseInt($('#inc-cycle-day').value, 10) || 1 }, today);
@@ -2561,6 +2672,21 @@
   $('#inc-payday').addEventListener('click', e => { e.stopPropagation(); inc.mode = 'payday'; syncInc(); });
   ['#inc-amount', '#inc-principal', '#inc-rate', '#inc-payday', '#inc-cycle-day', '#inc-openbal', '#split-value'].forEach(k => $(k).addEventListener('input', syncInc));
   ['#inc-bank', '#inc-start', '#inc-end'].forEach(k => $(k).addEventListener('change', syncInc));
+  const BOX_COLORS = ['#ffb84d', '#8fb8ff', '#f78fb3', '#c084fc', '#ffd166', '#7ee8fa'];
+  function drawBoxes() {
+    $('#inc-boxes').innerHTML = inc.boxes.map((x, i) => `<div class="box-row" data-i="${i}"><i style="background:${BOX_COLORS[i % BOX_COLORS.length]}"></i>
+      <input class="bx-name" placeholder="Nome (ex.: Viagem)" value="${esc(x.name || '')}" maxlength="30" aria-label="Nome da caixinha">
+      <input class="bx-val" inputmode="decimal" placeholder="${x.mode === 'pct' ? '%' : '0,00'}" value="${esc(x.value || '')}" aria-label="Valor da caixinha">
+      <button type="button" class="bx-mode" aria-label="Trocar entre R$ e %">${x.mode === 'pct' ? '%' : 'R$'}</button>
+      <button type="button" class="it-rm" aria-label="Remover caixinha">×</button></div>`).join('');
+  }
+  $('#box-add').addEventListener('click', () => { inc.boxes.push({ name: '', value: '', mode: 'amount' }); drawBoxes(); syncInc(); setTimeout(() => $('#inc-boxes .box-row:last-child .bx-name')?.focus(), 30); });
+  $('#inc-boxes').addEventListener('input', e => { const r = e.target.closest('.box-row'); if (!r) return; const x = inc.boxes[+r.dataset.i]; if (e.target.classList.contains('bx-name')) x.name = e.target.value; else x.value = e.target.value; syncInc(); });
+  $('#inc-boxes').addEventListener('click', e => {
+    const r = e.target.closest('.box-row'); if (!r) return; const i = +r.dataset.i;
+    if (e.target.closest('.it-rm')) { inc.boxes.splice(i, 1); drawBoxes(); syncInc(); return; }
+    if (e.target.closest('.bx-mode')) { const x = inc.boxes[i]; x.mode = x.mode === 'pct' ? 'amount' : 'pct'; drawBoxes(); syncInc(); }
+  });
   $('#split-toggle').addEventListener('click', () => { inc.split.on = !inc.split.on; syncInc(); if (inc.split.on) setTimeout(() => $('#split-value').focus(), 50); });
   $('#split-mode').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b || b.dataset.m === inc.split.mode) return;
@@ -2592,7 +2718,9 @@
       principal: inc.type === 'invest' ? (Parsers.parseAmount($('#inc-principal').value) || null) : null,
       rate: inc.type === 'invest' ? (Parsers.parseAmount($('#inc-rate').value) || null) : null,
       invest: (inc.type === 'salario' || inc.type === 'extra') && inc.split.on ? { on: true, mode: inc.split.mode, value: Parsers.parseAmount($('#split-value').value) || 0 } : null,
+      boxes: (inc.type === 'salario' || inc.type === 'extra') ? inc.boxes.map(x => ({ id: x.id || uid(), name: (x.name || '').trim().slice(0, 30) || 'Caixinha', mode: x.mode || 'amount', value: Parsers.parseAmount(x.value) || 0, since: x.since || todayStr() })).filter(x => x.value > 0) : [],
     };
+    if (data.monthly && investPart(data) + boxesPart(data) > data.monthly + 0.01) { toast('As caixinhas e o investimento passam do valor da renda'); return; }
     if (data.invest && !(investPart({ monthly: data.monthly, invest: data.invest }) > 0)) { $('#split-value').focus(); toast('Digite quanto vai para investimentos'); return; }
     db.incomes ||= [];
     if (inc.editing) Object.assign(db.incomes.find(s => s.id === inc.editing.id), data);

@@ -77,6 +77,7 @@
       </div>
 
       <div id="income-home"></div>
+      <div class="card thermo-card hidden" id="thermo-card"></div>
       <div class="card pillar-card hidden" id="pillar-card"></div>
       <div class="quick">
         <button data-action="new" data-type="out"><span class="q-ic out"><svg viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></svg></span>Gasto</button>
@@ -568,6 +569,12 @@
       <input id="split-value" inputmode="decimal" placeholder="ex.: 60">
       <p class="inc-preview" id="split-preview"></p>
     </div>
+  </div>
+  <div class="boxes-box" id="inc-boxes-box">
+    <div class="grow"><b>Caixinhas</b><small>Separe partes da renda para guardar (viagem, reserva, presente…). O que vai para caixinha sai do dia a dia; o resto fica livre para usar.</small></div>
+    <div class="boxes-list" id="inc-boxes"></div>
+    <button type="button" class="items-add" id="box-add">+ Nova caixinha</button>
+    <div class="box-dist" id="box-dist"></div>
   </div>
   <details class="more" id="inc-more">
     <summary><span>Mais opções</span><small id="inc-more-sum"></small></summary>
