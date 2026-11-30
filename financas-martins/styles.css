@@ -978,3 +978,48 @@ details.more .when { justify-content: flex-start; }
 .multi-total { display: flex; align-items: baseline; justify-content: space-between; font-size: 14px; color: var(--muted); padding: 0 2px; }
 .multi-total b { font-size: 18px; color: var(--out); font-variant-numeric: tabular-nums; }
 .multi-total b.in { color: var(--in); }
+
+/* ---------- compras parceladas ---------- */
+.quick { grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.quick button { font-size: 11.5px; }
+.q-ic.parc { background: rgba(255, 184, 77, 0.13); } .q-ic.parc svg { color: #ffb84d; }
+.parc-hero { border-radius: 26px; padding: 18px 18px 12px; color: #fff; background: linear-gradient(145deg, #7a3f12, #2a1d5e); box-shadow: 0 20px 50px -24px rgba(0, 0, 0, .8); margin-bottom: 14px; }
+.parc-hero small { display: block; font-size: 12px; font-weight: 700; opacity: .8; }
+.ph-big { display: block; font-size: 34px; font-weight: 800; letter-spacing: -0.03em; margin: 2px 0 10px; font-variant-numeric: tabular-nums; }
+.ph-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.ph-row > div { background: rgba(0, 0, 0, .22); border-radius: 14px; padding: 8px 10px; min-width: 0; }
+.ph-row b { font-size: 14.5px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.ph-chart { height: 110px; margin-top: 10px; }
+.parc-list { display: grid; gap: 10px; }
+.parc-item { width: 100%; text-align: left; border: 1px solid var(--line); background: var(--bg-2); border-radius: 20px; padding: 14px; display: grid; gap: 10px; color: var(--text); }
+.parc-item:active { background: var(--bg-3); }
+.parc-item.done { opacity: .7; }
+.pi-top { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.pi-top .grow { min-width: 0; }
+.pi-top b { display: block; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pi-top small, .pi-val small { color: var(--muted); font-size: 12px; font-weight: 600; }
+.pi-val { text-align: right; flex: 0 0 auto; }
+.pi-val b { display: block; font-size: 15.5px; font-variant-numeric: tabular-nums; }
+.pi-bar { height: 8px; border-radius: 99px; background: var(--bg-4); overflow: hidden; }
+.pi-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #ffb84d, var(--lime)); }
+.pi-foot { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--text-2); font-weight: 600; flex-wrap: wrap; }
+.pi-foot b { color: var(--text); }
+#parc-new { margin: 14px 0 10px; }
+.parc-done { margin-top: 6px; }
+.parc-found { border: 1px solid rgba(var(--accent-rgb), .35); background: rgba(var(--accent-rgb), .07); border-radius: 20px; padding: 12px; display: grid; gap: 8px; margin-bottom: 14px; }
+.pf-head { display: flex; gap: 10px; align-items: flex-start; }
+.pf-head svg { width: 20px; height: 20px; color: var(--lime); flex: 0 0 auto; margin-top: 2px; }
+.pf-head b { display: block; font-size: 14px; }
+.pf-head small { color: var(--text-2); font-size: 12.5px; }
+.pf-row { display: flex; align-items: center; gap: 6px; background: var(--bg-2); border-radius: 14px; padding: 8px 8px 8px 12px; }
+.pf-row .grow { min-width: 0; }
+.pf-row b { display: block; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pf-row small { color: var(--muted); font-size: 12px; }
+.pf-row .small { width: auto; min-height: 36px; padding: 0 10px; font-size: 12.5px; flex: 0 0 auto; }
+.empty-card { border: 1px dashed var(--line-2); border-radius: 20px; padding: 18px; display: grid; gap: 4px; margin-bottom: 6px; }
+.empty-card small { color: var(--muted); font-size: 13px; line-height: 1.45; }
+.muted-note { color: var(--muted); font-size: 13px; margin: 4px 2px; }
+.parc-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 10px; align-items: end; }
+.stepper { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 6px; }
+.stepper button { border: 0; border-radius: 12px; background: var(--bg-3); font-size: 22px; font-weight: 700; color: var(--text); min-height: 48px; }
+.stepper input { text-align: center; font-weight: 800; font-size: 17px !important; min-height: 48px !important; padding: 6px !important; }

@@ -73,6 +73,13 @@ Diferenças em relação ao Android:
 - **Data e hora no visual do app** (sem a roda do Android): atalhos Hoje/Ontem/Anteontem e
   calendário do mês; hora em duas rodas que rolam para cima e para baixo (hora 00–23, minuto 00–59),
   com atalhos Agora, Manhã, Almoço e Noite.
+- **Parcelados** (atalho "Parcelas" no Início e em Mais): cada compra parcelada com barra de progresso
+  (3 de 10 pagas), valor por mês, quanto falta e quando termina; no topo, o total que falta pagar, quanto
+  as parcelas pesam neste mês e no próximo, o mês em que você fica livre delas e um gráfico dos próximos
+  12 meses. Cadastro por valor da parcela ou total, nº de parcelas, primeira parcela, cartão e categoria.
+  Com "Lançar as parcelas como gastos" ligado, cada parcela entra no extrato no mês dela (marcada
+  "parcela"); desligado, só acompanha. O app também **encontra compras parceladas nos extratos
+  importados** ("PARC 03/10", "3 de 10"…) e oferece acompanhar sem lançar de novo.
 - **Vários lançamentos de uma vez**: botão "Vários" na janela de lançamento. Mesma data e conta para
   todos; cada linha tem nome, valor e categoria (adivinhada pelo nome). Enter pula para o próximo campo.
 - **Teclado do valor sempre à vista**: fica preso embaixo da janela junto com o Salvar; some enquanto o

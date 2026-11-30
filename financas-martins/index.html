@@ -82,6 +82,7 @@
         <button data-action="new" data-type="in"><span class="q-ic in"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></span>Entrada</button>
         <button data-go="renda"><span class="q-ic lime"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h13v4"/><path d="M3 7v11a2 2 0 0 0 2 2h15V9H5a2 2 0 0 1-2-2z"/><circle cx="16" cy="14.5" r="1.2"/></svg></span>Renda</button>
         <button data-go="invest"><span class="q-ic inv"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg></span>Investir</button>
+        <button data-go="parcelas"><span class="q-ic parc"><svg viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M2.5 10h19M6.5 15h3M12.5 15h1M15.5 15h1"/></svg></span>Parcelas</button>
       </div>
 
 
@@ -184,6 +185,16 @@
     <div id="inc-hero" class="pocket-col"></div>
     <div class="dup-warn hidden" id="dup-warn"></div>
     <div id="inc-groups"></div>
+  </section>
+
+  <!-- ============ PARCELAS ============ -->
+  <section id="view-parcelas" class="view">
+    <div id="parc-hero"></div>
+    <div id="parc-found"></div>
+    <div class="sec-head"><h3>Em andamento</h3><span class="sec-note" id="parc-count"></span></div>
+    <div id="parc-list" class="parc-list"></div>
+    <button class="cta" id="parc-new">+ Nova compra parcelada</button>
+    <details class="more parc-done hidden" id="parc-done"><summary><span>Quitadas</span><small id="parc-done-n"></small></summary><div class="more-body parc-list" id="parc-done-list"></div></details>
   </section>
 
   <!-- ============ INVESTIMENTOS ============ -->
@@ -317,6 +328,12 @@
     <button class="export-card inv-link" data-go="invest">
       <span class="ex-ic"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg></span>
       <span class="grow"><b>Seus investimentos</b><small>Renda fixa, renda variável, proventos e quanto rende por mês</small></span>
+      <svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+    </button>
+
+    <button class="export-card parc-link" data-go="parcelas">
+      <span class="ex-ic"><svg viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M2.5 10h19M6.5 15h3M12.5 15h1M15.5 15h1"/></svg></span>
+      <span class="grow"><b>Compras parceladas</b><small>Quanto falta pagar, parcelas de cada mês e quando cada compra termina</small></span>
       <svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
     </button>
 
@@ -599,6 +616,35 @@
     <button class="cta" type="submit">Criar</button>
   </form>
 </div>
+
+<!-- Compra parcelada -->
+<div class="backdrop hidden" id="parc-backdrop"></div>
+<form class="sheet hidden" id="parc-sheet" autocomplete="off">
+  <div class="grip"></div>
+  <div class="sheet-top"><h3 class="sheet-title grow" id="parc-title">Nova compra parcelada</h3>
+    <button type="button" class="icon-x" id="parc-close" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <label class="flbl">O que você comprou<input id="parc-name" maxlength="80" placeholder="ex.: geladeira, celular, curso"></label>
+  <div class="fs">
+    <span class="fs-lbl">Valor</span>
+    <div class="seg small" id="parc-vmode"><button type="button" data-m="each" class="active">De cada parcela</button><button type="button" data-m="total">Total da compra</button></div>
+    <input id="parc-value" inputmode="decimal" placeholder="0,00" aria-label="Valor">
+  </div>
+  <div class="parc-grid">
+    <div class="flbl">Parcelas<div class="stepper"><button type="button" data-st="-1" aria-label="Menos">−</button><input id="parc-n" inputmode="numeric" maxlength="2" value="10" aria-label="Número de parcelas"><button type="button" data-st="1" aria-label="Mais">+</button></div></div>
+    <div class="flbl">Primeira parcela<input type="hidden" id="parc-first"><button type="button" class="field-btn" data-pick="month" data-for="parc-first" data-empty="Mês"></button></div>
+  </div>
+  <label class="flbl">Cartão ou conta<select id="parc-bank"></select></label>
+  <label class="flbl">Categoria<select id="parc-cat"></select></label>
+  <div class="toggle-row" style="margin-top:0">
+    <div class="grow"><b>Lançar as parcelas como gastos</b><small id="parc-post-desc"></small></div>
+    <button type="button" class="switch" id="parc-post" role="switch" aria-label="Lançar parcelas como gastos"><i></i></button>
+  </div>
+  <p class="inc-preview" id="parc-preview"></p>
+  <div class="sheet-actions">
+    <button type="button" class="ghost danger hidden" id="parc-delete">Excluir</button>
+    <button type="submit" class="cta">Salvar</button>
+  </div>
+</form>
 
 <!-- Vários lançamentos de uma vez -->
 <div class="backdrop hidden" id="multi-backdrop"></div>

@@ -291,7 +291,7 @@
     $('#space-dot').textContent = sp.name.trim()[0]?.toUpperCase() || '?';
     $('#space-btn').title = `${wd}, ${d.getDate()} de ${MES_LONGO[d.getMonth()]}`;
     const h = d.getHours();
-    $('#top-title').textContent = { panorama: h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite', lancamentos: 'Extrato', importar: 'Importar extratos', ajustes: 'Mais opções', renda: 'Sua renda', invest: 'Investimentos' }[ui.view];
+    $('#top-title').textContent = { panorama: h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite', lancamentos: 'Extrato', importar: 'Importar extratos', ajustes: 'Mais opções', renda: 'Sua renda', invest: 'Investimentos', parcelas: 'Parcelados' }[ui.view];
     $('#period-btn').classList.toggle('hidden', ui.view !== 'panorama' || !hasData());
     $('#period-btn-label').textContent = ui.monthPick ? MES_LONGO[+ui.monthPick.slice(5) - 1] : PERIODS[ui.period];
   }
@@ -310,6 +310,7 @@
     else if (ui.view === 'ajustes') renderSettings();
     else if (ui.view === 'renda') renderIncome();
     else if (ui.view === 'invest') renderInvest();
+    else if (ui.view === 'parcelas') renderParcels();
   }
 
   /* =================== período =================== */
@@ -401,7 +402,34 @@
     return Object.values(g).map(t => ({ ...t, desc: `${t.desc} · renda automática (${MES_LONGO[+t.date.slice(5, 7) - 1]})` }));
   }
   const hasData = () => db.txs.length > 0 || virtualIncome().length > 0;
-  const active = () => db.txs.filter(t => !t.off).concat(virtualIncome());
+  const active = () => db.txs.filter(t => !t.off).concat(virtualIncome(), virtualParcels());
+  /* ----- compras parceladas: cada parcela vira um gasto no mês dela (se a pessoa escolher) ----- */
+  const parcs = () => db.parcs || [];
+  const addMonths = (k, n) => { const [y, m] = k.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; };
+  const parcDate = (p, i) => { const k = addMonths(p.first, i); const dim = dimOf(k + '-01'); return `${k}-${pad(Math.min(+p.day || 1, dim))}`; };
+  // valor de cada parcela (a última acerta os centavos para fechar o total)
+  const parcValue = (p, i) => { const each = r2(p.total / p.n); return i === p.n - 1 ? r2(p.total - each * (p.n - 1)) : each; };
+  function parcStatus(p, today = todayStr()) {
+    let paid = 0; while (paid < p.n && parcDate(p, paid) <= today) paid++;
+    const left = r2(Array.from({ length: p.n - paid }, (_, j) => parcValue(p, paid + j)).reduce((a, v) => a + v, 0));
+    return { paid, left, each: parcValue(p, 0), next: paid < p.n ? parcDate(p, paid) : null, last: parcDate(p, p.n - 1), done: paid >= p.n };
+  }
+  let vpCache = null;
+  function virtualParcels() {
+    const key = `${todayStr()}|${dataVer}|${spaces.active}`;
+    if (vpCache && vpCache.db === db && vpCache.key === key) return vpCache.list;
+    const out = [], today = todayStr();
+    for (const p of parcs()) {
+      if (!p.post) continue;
+      const b = bankById(p.bank), method = methodFromBank(b);
+      for (let i = 0; i < p.n; i++) {
+        const d = parcDate(p, i); if (d > today) break;
+        out.push({ id: `parc:${p.id}:${i}`, date: d, time: null, amount: -parcValue(p, i), desc: `${p.name} (${i + 1}/${p.n})`, cat: p.cat || 'compras', bank: p.bank || null, ...(method ? { method } : {}), source: 'parcela', virtual: true, parc: p.id });
+      }
+    }
+    vpCache = { db, key, list: out };
+    return out;
+  }
   const scoped = () => active().filter(t => !ui.bank || t.bank === ui.bank);
   function dataBounds(txs) {
     let min = null, max = null;
@@ -888,7 +916,7 @@
       if (grouped && t.date !== last) { last = t.date; html += `<div class="day-head"><span>${dayLabel(t.date)}</span><span>${fmt(dayTot[t.date])}</span></div>`; }
       const c = CAT[t.cat] || CAT.outros; const b = bankById(t.bank);
       html += `<div class="tx ${t.off ? 'off' : ''} ${t.virtual ? 'auto' : ''} ${sel.ids.has(t.id) ? 'sel' : ''}" data-id="${t.id}" role="button" tabindex="0"><span class="check">${svg('ok')}</span>${tile(t.cat)}
-        <div class="t"><div class="d">${t.off ? '<span class="off-tag">desligado</span>' : ''}${t.virtual ? '<span class="auto-tag">automática</span>' : ''}${esc(t.desc)}</div><div class="m">${grouped ? '' : shortDate(t.date) + ' · '}${t.time ? t.time + ' · ' : ''}${t.items?.length ? `${t.items.length} ${t.items.length === 1 ? 'item' : 'itens'} · ` : ''}${t.note ? 'anotação · ' : ''}${esc(c.name)}${t.method && methodById(t.method) ? ' · ' + esc(methodById(t.method).name) + (b ? ' ' + esc(b.name) : '') : b ? ' · ' + esc(acctLabel(b)) : ''}</div></div>
+        <div class="t"><div class="d">${t.off ? '<span class="off-tag">desligado</span>' : ''}${t.virtual ? `<span class="auto-tag">${t.parc ? 'parcela' : 'automática'}</span>` : ''}${esc(t.desc)}</div><div class="m">${grouped ? '' : shortDate(t.date) + ' · '}${t.time ? t.time + ' · ' : ''}${t.items?.length ? `${t.items.length} ${t.items.length === 1 ? 'item' : 'itens'} · ` : ''}${t.note ? 'anotação · ' : ''}${esc(c.name)}${t.method && methodById(t.method) ? ' · ' + esc(methodById(t.method).name) + (b ? ' ' + esc(b.name) : '') : b ? ' · ' + esc(acctLabel(b)) : ''}</div></div>
         <span class="a ${t.amount > 0 ? 'in' : ''}">${t.amount > 0 ? '+' : '−'} ${fmt(Math.abs(t.amount))}</span></div>`;
     }
     return html || `<p class="empty-note" style="padding:20px 4px">Nenhum lançamento encontrado.</p>`;
@@ -900,7 +928,7 @@
     let timer = null, x0 = 0, y0 = 0, t0 = 0, longFired = false, holdEl = null, moved = false;
     const cancel = () => { clearTimeout(timer); timer = null; };
     const rowOf = e => e.target.closest('.tx');
-    const canSelect = el => root.dataset.sel && !el.dataset.id.startsWith('inc:');
+    const canSelect = el => root.dataset.sel && !el.dataset.id.startsWith('inc:') && !el.dataset.id.startsWith('parc:');
     // pressionar e segurar: entra no modo de seleção (marca o item; os próximos toques marcam/desmarcam outros)
     const fireLong = el => {
       if (longFired || !el || !canSelect(el)) return;
@@ -924,6 +952,7 @@
     root.addEventListener('click', e => {
       const el = rowOf(e); if (!el) return;
       if (longFired) { longFired = false; return; }
+      if (el.dataset.id.startsWith('parc:')) { if (!sel.on) openParc(parcs().find(p => p.id === el.dataset.id.split(':')[1])); return; }
       if (el.dataset.id.startsWith('inc:')) { if (!sel.on) { const sid = el.dataset.id.split(':')[1]; if (sid === '__inv') go('invest'); else openInc(incomes().find(s => s.id === sid)); } return; }
       if (root.dataset.sel && sel.on) { toggleSel(el.dataset.id); return; }
       closeDrill(); openTxInfo(el.dataset.id);
@@ -1025,7 +1054,7 @@
     }));
     $('#search').value = L.q;
     const q = norm(L.q);
-    const list = db.txs.concat(virtualIncome()).filter(t =>
+    const list = db.txs.concat(virtualIncome(), virtualParcels()).filter(t =>
       (!L.bank || t.bank === L.bank) && (!L.cat || t.cat === L.cat) &&
       (!L.type || (L.type === 'in' ? t.amount > 0 : t.amount < 0)) &&
       (!L.merchant || merchant(t.desc) === L.merchant) &&
@@ -1713,7 +1742,7 @@
     if (pCache && pCache.db === db && pCache.key === key) return pCache.list;
     const inc = {}, out = {};
     for (const t of virtualIncome()) { const k = `${t.inc}|${t.date}`; inc[k] = r2((inc[k] || 0) + t.amount); }
-    for (const t of db.txs) {
+    for (const t of db.txs.concat(virtualParcels())) {
       if (t.off || isNeutral(t)) continue;
       if (t.amount > 0 && !t.pocket) continue; // entradas dos extratos só entram num saldo se você escolher
       const p = pocketOf(t, srcs); if (!p) continue;
@@ -2671,6 +2700,7 @@
     if (ui.view === 'panorama' && (ui.monthPick || ui.bank)) { ui.monthPick = null; ui.bank = ''; renderDashboard(); return true; }
     if (pickDone) { pickDone(null); return true; }
     if (!$('#multi-sheet').classList.contains('hidden')) { closeMulti(); return true; }
+    if (!$('#parc-sheet').classList.contains('hidden')) { closeParc(); return true; }
     if (!$('#info-sheet').classList.contains('hidden')) { closeInfo(); return true; }
     if (!$('#inc-sheet').classList.contains('hidden')) { closeInc(); return true; }
     if (!$('#inv-sheet').classList.contains('hidden')) { closeInv(); return true; }
@@ -2860,6 +2890,149 @@
   });
   liveCtl($('#wall-dim'), 'dim', '#dim-val', '%');
   liveCtl($('#wall-blur'), 'blur', '#blur-val', 'px');
+
+  /* =================== compras parceladas =================== */
+  const mLong = k => `${cap(MES_LONGO[+k.slice(5, 7) - 1])} de ${k.slice(0, 4)}`;
+  const mShort = k => `${MES[+k.slice(5, 7) - 1]}/${k.slice(2, 4)}`;
+  const PARC_RE = /(?:\bparc(?:ela)?\.?\s*)?\b(\d{1,2})\s*(?:\/|\bde\b)\s*(\d{1,2})\b/i;
+  // procura nos extratos compras com "03/10", "Parc 3/10", "parcela 3 de 10"…
+  function foundParcels() {
+    const groups = {};
+    for (const t of db.txs) {
+      if (t.off || t.amount >= 0) continue;
+      const m = String(t.desc).match(PARC_RE); if (!m) continue;
+      const k = +m[1], n = +m[2];
+      if (!(n >= 2 && n <= 48 && k >= 1 && k <= n)) continue;
+      const name = String(t.desc).replace(m[0], '').replace(/\s{2,}/g, ' ').replace(/[-–·|]+\s*$/, '').trim() || t.desc;
+      const key = `${norm(name)}|${t.bank}|${n}|${Math.abs(t.amount).toFixed(2)}`;
+      const g = groups[key];
+      if (!g || k > g.k) groups[key] = { key, name, k, n, v: Math.abs(t.amount), date: t.date, bank: t.bank, cat: t.cat };
+    }
+    const tracked = new Set(parcs().map(p => p.src).filter(Boolean));
+    const ignored = new Set(db.parcIgnore || []);
+    return Object.values(groups).filter(g => !tracked.has(g.key) && !ignored.has(g.key))
+      .map(g => ({ ...g, first: addMonths(g.date.slice(0, 7), -(g.k - 1)) }))
+      .sort((a, b) => (b.n - b.k) - (a.n - a.k));
+  }
+  function renderParcels() {
+    const today = todayStr(), month = today.slice(0, 7);
+    const all = parcs().map(p => ({ p, s: parcStatus(p) }));
+    const live = all.filter(x => !x.s.done).sort((a, b) => a.s.last.localeCompare(b.s.last));
+    const done = all.filter(x => x.s.done);
+    // quanto as parcelas pesam em cada um dos próximos 12 meses
+    const months = Array.from({ length: 12 }, (_, i) => addMonths(month, i));
+    const per = months.map(k => r2(all.reduce((a, { p }) => { let v = 0; for (let i = 0; i < p.n; i++) if (parcDate(p, i).slice(0, 7) === k) v += parcValue(p, i); return a + v; }, 0)));
+    const leftAll = r2(live.reduce((a, x) => a + x.s.left, 0));
+    const lastEnd = live.length ? live[live.length - 1].s.last : null;
+    $('#parc-hero').innerHTML = all.length ? `<div class="parc-hero">
+        <small>Falta pagar</small><b class="ph-big">${fmt(leftAll)}</b>
+        <div class="ph-row"><div><small>Este mês</small><b>${fmt(per[0])}</b></div><div><small>Mês que vem</small><b>${fmt(per[1])}</b></div><div><small>Livre de parcelas</small><b>${lastEnd ? mShort(lastEnd.slice(0, 7)) : '—'}</b></div></div>
+        <div class="ph-chart"><canvas id="chart-parc"></canvas></div>
+      </div>` : `<div class="empty-card"><b>Nenhuma compra parcelada ainda</b><small>Cadastre o que você parcelou (no cartão, no carnê…) e acompanhe quanto falta, quanto pesa em cada mês e quando acaba.</small></div>`;
+    if (all.length) setChart('parc', $('#chart-parc'), {
+      type: 'bar',
+      data: { labels: months.map(mShort), datasets: [{ data: per, backgroundColor: months.map((_, i) => i === 0 ? 'rgba(255,255,255,.9)' : 'rgba(255,255,255,.45)'), borderRadius: 6, borderSkipped: false, maxBarThickness: 18 }] },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { ...tooltip, callbacks: { title: it => mLong(months[it[0].dataIndex]), label: c => `${fmt(c.parsed.y)} em parcelas` } } }, scales: { x: { grid: { display: false }, ticks: { color: 'rgba(255,255,255,.75)', font: { size: 10.5, weight: '700' }, maxRotation: 0, autoSkip: true, maxTicksLimit: 6 }, border: { display: false } }, y: { display: false, beginAtZero: true } } },
+    });
+    const card = ({ p, s }) => {
+      const b = bankById(p.bank), pc = Math.round(s.paid / p.n * 100);
+      return `<button class="parc-item ${s.done ? 'done' : ''}" data-parc="${p.id}">
+        <div class="pi-top">${tile(p.cat || 'compras')}<div class="grow"><b>${esc(p.name)}</b><small>${b ? esc(acctLabel(b)) : 'sem cartão'}${p.post ? '' : ' · só acompanhando'}</small></div>
+          <div class="pi-val"><b>${fmt(s.each)}</b><small>por mês</small></div></div>
+        <div class="pi-bar"><i style="width:${pc}%"></i></div>
+        <div class="pi-foot"><span><b>${s.paid}</b> de ${p.n} pagas</span><span>${s.done ? `quitada em ${mShort(s.last.slice(0, 7))}` : `falta ${fmt(s.left)} · termina ${mShort(s.last.slice(0, 7))}`}</span></div>
+      </button>`;
+    };
+    $('#parc-count').textContent = live.length ? `${live.length} compra${live.length > 1 ? 's' : ''}` : '';
+    $('#parc-list').innerHTML = live.map(card).join('') || (all.length ? '<p class="muted-note">Tudo quitado por aqui.</p>' : '');
+    $('#parc-done').classList.toggle('hidden', !done.length);
+    $('#parc-done-n').textContent = done.length ? String(done.length) : '';
+    $('#parc-done-list').innerHTML = done.map(card).join('');
+    // encontradas nos extratos
+    const found = foundParcels().filter(g => addMonths(g.first, g.n - 1) >= month);
+    $('#parc-found').innerHTML = found.length ? `<div class="parc-found"><div class="pf-head">${svg('file')}<div class="grow"><b>Encontrei ${found.length} compra${found.length > 1 ? 's' : ''} parcelada${found.length > 1 ? 's' : ''} nos seus extratos</b><small>Acompanhe para ver quanto falta. Elas já estão no extrato, então não são lançadas de novo.</small></div></div>
+      ${found.slice(0, 8).map(g => `<div class="pf-row" data-key="${esc(g.key)}"><div class="grow"><b>${esc(g.name)}</b><small>${g.k}/${g.n} · ${fmt(g.v)} por mês · ${esc(acctLabel(bankById(g.bank)) || '')}</small></div><button type="button" class="ghost small" data-pf="ign" aria-label="Ignorar">Ignorar</button><button type="button" class="cta small" data-pf="add">Acompanhar</button></div>`).join('')}</div>` : '';
+    $('#parc-found').onclick = e => {
+      const b = e.target.closest('[data-pf]'); if (!b) return;
+      const g = found.find(x => x.key === b.closest('[data-key]').dataset.key); if (!g) return;
+      if (b.dataset.pf === 'ign') { db.parcIgnore = (db.parcIgnore || []).concat(g.key); save(); renderParcels(); return; }
+      db.parcs = parcs().concat({ id: uid(), name: g.name, total: r2(g.v * g.n), n: g.n, first: g.first, day: +g.date.slice(8), bank: g.bank, cat: g.cat === 'outros' ? 'compras' : g.cat, post: false, src: g.key, createdAt: new Date().toISOString() });
+      save(); render(); toast(`Acompanhando “${g.name}”: ${g.n - g.k} parcela${g.n - g.k === 1 ? '' : 's'} pela frente`);
+    };
+    $$('#view-parcelas [data-parc]').forEach(el => el.addEventListener('click', () => openParc(parcs().find(p => p.id === el.dataset.parc))));
+  }
+  // ----- janela de cadastro / edição -----
+  const pform = { editing: null, vmode: 'each', post: true };
+  function openParc(p) {
+    pform.editing = p || null;
+    pform.vmode = 'each';
+    pform.post = p ? !!p.post : true;
+    $('#parc-title').textContent = p ? 'Editar compra parcelada' : 'Nova compra parcelada';
+    $('#parc-name').value = p?.name || '';
+    $('#parc-n').value = p?.n || 10;
+    $('#parc-value').value = p ? parcValue(p, 0).toFixed(2).replace('.', ',') : '';
+    $('#parc-first').value = p?.first || todayStr().slice(0, 7);
+    pform.day = p?.day || +todayStr().slice(8);
+    const cards = db.banks.filter(b => b.type === 'credito');
+    $('#parc-bank').innerHTML = `<option value="">Nenhum (carnê, boleto…)</option>` + db.banks.map(b => `<option value="${b.id}">${esc(acctLabel(b))}</option>`).join('');
+    $('#parc-bank').value = p ? (p.bank || '') : (cards[0]?.id || '');
+    $('#parc-cat').innerHTML = CATS.filter(c => !c.income && !c.neutral).map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+    $('#parc-cat').value = p?.cat || 'compras';
+    $('#parc-delete').classList.toggle('hidden', !p);
+    syncFieldBtns(); syncParc();
+    $('#parc-sheet').classList.remove('hidden'); $('#parc-backdrop').classList.remove('hidden');
+  }
+  const closeParc = () => { $('#parc-sheet').classList.add('hidden'); $('#parc-backdrop').classList.add('hidden'); };
+  function parcForm() {
+    const n = Math.min(48, Math.max(1, parseInt($('#parc-n').value, 10) || 1));
+    const v = Math.abs(Parsers.parseAmount($('#parc-value').value));
+    const total = isFinite(v) && v > 0 ? r2(pform.vmode === 'each' ? v * n : v) : 0;
+    return { n, total, first: $('#parc-first').value || todayStr().slice(0, 7) };
+  }
+  function syncParc() {
+    $$('#parc-vmode button').forEach(b => b.classList.toggle('active', b.dataset.m === pform.vmode));
+    $('#parc-post').classList.toggle('on', pform.post);
+    const card = bankById($('#parc-bank').value)?.type === 'credito';
+    $('#parc-post-desc').textContent = pform.post
+      ? `Cada parcela entra como gasto no mês dela${card ? ', no cartão' : ''}. Desligue se você importa ${card ? 'a fatura desse cartão' : 'o extrato dessa conta'} (para não contar duas vezes).`
+      : 'Desligado: só acompanha quanto falta, sem lançar gastos (use quando as parcelas já vêm pelo extrato).';
+    const f = parcForm();
+    if (!f.total) { $('#parc-preview').textContent = 'Digite o valor para ver o resumo.'; return; }
+    const tmp = { ...f, day: pform.day }, s = parcStatus(tmp);
+    $('#parc-preview').textContent = `${f.n}× de ${fmt(parcValue(tmp, 0))} · total ${fmt(f.total)} · de ${mShort(f.first)} até ${mShort(addMonths(f.first, f.n - 1))}. ${s.paid ? `Já ${s.paid === 1 ? 'passou 1 parcela' : `passaram ${s.paid} parcelas`}, falta ${fmt(s.left)}.` : `Falta ${fmt(s.left)}.`}`;
+  }
+  $('#parc-new').addEventListener('click', () => openParc(null));
+  $('#parc-close').addEventListener('click', closeParc);
+  $('#parc-backdrop').addEventListener('click', closeParc);
+  $('#parc-vmode').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b || b.dataset.m === pform.vmode) return;
+    const n = parseInt($('#parc-n').value, 10) || 1, v = Parsers.parseAmount($('#parc-value').value);
+    if (isFinite(v) && v > 0) $('#parc-value').value = r2(b.dataset.m === 'total' ? v * n : v / n).toFixed(2).replace('.', ',');
+    pform.vmode = b.dataset.m; syncParc();
+  });
+  $('#parc-sheet .stepper').addEventListener('click', e => { const b = e.target.closest('[data-st]'); if (!b) return; $('#parc-n').value = Math.min(48, Math.max(1, (parseInt($('#parc-n').value, 10) || 1) + +b.dataset.st)); syncParc(); });
+  ['#parc-value', '#parc-n'].forEach(k => $(k).addEventListener('input', syncParc));
+  ['#parc-first', '#parc-bank'].forEach(k => $(k).addEventListener('change', syncParc));
+  $('#parc-post').addEventListener('click', () => { pform.post = !pform.post; syncParc(); });
+  $('#parc-delete').addEventListener('click', async () => {
+    const p = pform.editing; if (!p) return;
+    if (!(await ask({ title: `Excluir “${p.name}”?`, text: p.post ? 'As parcelas lançadas por ela saem do extrato e das contas.' : 'Ela deixa de ser acompanhada aqui.', ok: 'Excluir', danger: true }))) return;
+    db.parcs = parcs().filter(x => x.id !== p.id); save(); closeParc(); render(); toast('Compra parcelada excluída');
+  });
+  $('#parc-sheet').addEventListener('submit', e => {
+    e.preventDefault();
+    const name = $('#parc-name').value.trim();
+    if (!name) { $('#parc-name').focus(); toast('Diga o que foi comprado'); return; }
+    const f = parcForm();
+    if (!f.total) { $('#parc-value').focus(); toast('Digite o valor'); return; }
+    if (f.n < 2) { toast('Uma compra parcelada tem pelo menos 2 parcelas'); return; }
+    const data = { name: name.slice(0, 80), total: f.total, n: f.n, first: f.first, day: pform.day, bank: $('#parc-bank').value || null, cat: $('#parc-cat').value || 'compras', post: pform.post };
+    db.parcs ||= [];
+    if (pform.editing) Object.assign(db.parcs.find(x => x.id === pform.editing.id), data);
+    else db.parcs.push({ id: uid(), ...data, createdAt: new Date().toISOString() });
+    save(); closeParc(); render();
+    toast(`${data.n}× de ${fmt(parcValue(data, 0))} ${pform.editing ? 'atualizada' : 'cadastrada'}`);
+  });
 
   /* =================== vários lançamentos de uma vez =================== */
   const multi = { type: 'out', rows: [] };
