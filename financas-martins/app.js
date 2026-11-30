@@ -426,6 +426,10 @@
     vsCache = { db, key, list: out };
     return out;
   }
+  const subDailyOn = () => !!db.subCfg?.daily && subs().length > 0;
+  // total das assinaturas que cobram no mês (ativas naquela data) ÷ dias do mês
+  function subMonthTotal(k) { return r2(subs().reduce((a, s) => { const d = subDate(s, k); return a + (s.start && d >= s.start && !(s.end && d > s.end) ? +s.value : 0); }, 0)); }
+  function subMonthDaily(k, d) { const tot = subMonthTotal(k); if (!tot) return 0; const dim = dimOf(d), day = +d.slice(8); return r2(r2(tot * day / dim) - r2(tot * (day - 1) / dim)); }
   function subNext(s, today = todayStr()) {
     if (s.end && s.end <= today) return null;
     let k = today.slice(0, 7), d = subDate(s, k);
@@ -1780,8 +1784,16 @@
       const v = parcMonthDaily(d.slice(0, 7), d); if (!v) continue;
       const k = `${pd0.id}|${d}`; out[k] = r2((out[k] || 0) + v);
     }
-    for (const t of db.txs.concat(pd0 ? [] : virtualParcels(), virtualSubs())) {
+    // assinaturas do mês divididas por dia, do mesmo jeito
+    const sd0 = subDailyOn() ? (srcs.find(x => x.id === db.subCfg.pocket) || srcs.find(x => x.type === 'salario') || srcs[0]) : null;
+    const subKeys = sd0 ? new Set(subs().map(x => x.src).filter(Boolean)) : null;
+    if (sd0) for (let d = sd0.start; d <= today; d = addDays(d, 1)) {
+      const v = subMonthDaily(d.slice(0, 7), d); if (!v) continue;
+      const k = `${sd0.id}|${d}`; out[k] = r2((out[k] || 0) + v);
+    }
+    for (const t of db.txs.concat(pd0 ? [] : virtualParcels(), sd0 ? [] : virtualSubs())) {
       if (pd0 && t.amount < 0 && trackedKeys.size && trackedKeys.has(parcKeyOf(t))) continue;
+      if (sd0 && t.amount < 0 && subKeys.size && subKeys.has(`${norm(merchant(t.desc))}|${t.bank}`)) continue;
       if (t.off || isNeutral(t)) continue;
       if (t.amount > 0 && !t.pocket) continue; // entradas dos extratos só entram num saldo se você escolher
       const p = pocketOf(t, srcs); if (!p) continue;
@@ -3136,6 +3148,17 @@
     const month = r2(on.reduce((a, x) => a + +x.value, 0));
     const nexts = on.map(x => ({ x, d: subNext(x) })).filter(o => o.d).sort((a, b) => a.d.localeCompare(b.d));
     const thisMonthLeft = r2(nexts.filter(o => o.d.slice(0, 7) === today.slice(0, 7)).reduce((a, o) => a + +o.x.value, 0));
+    // opção: dividir o total de assinaturas do mês pelos dias do mês
+    const srcs = pocketSources(), cfg = db.subCfg || {}, mk = today.slice(0, 7), dimT = dimOf(today), mTot = subMonthTotal(mk), perDayS = r2(mTot / dimT);
+    $('#subs-daily').innerHTML = subs().length ? `<div class="parc-daily">
+      <div class="toggle-row" style="margin-top:0"><div class="grow"><b>Dividir as assinaturas do mês por dia</b><small>${cfg.daily
+        ? `${fmt(mTot)} de assinaturas em ${MES_LONGO[+mk.slice(5) - 1]} ÷ ${dimT} dias = <b>${fmt(perDayS)}</b> por dia${srcs.length ? ', descontados do saldo escolhido abaixo. O que você gastar sai do que sobra.' : '. Cadastre sua renda para descontar de um saldo do dia.'}`
+        : 'Em vez de cada assinatura pesar no dia da cobrança, o total do mês é dividido pelos dias do mês e sai todo dia do seu saldo.'}</small></div>
+        <button type="button" class="switch ${cfg.daily ? 'on' : ''}" id="subs-daily-t" role="switch" aria-label="Dividir as assinaturas do mês por dia"><i></i></button></div>
+      ${cfg.daily && srcs.length > 1 ? `<span class="fs-lbl">Sai do saldo</span><div class="pick-row one" id="subs-daily-src">${srcs.map(x => `<button type="button" class="pick ${(cfg.pocket || (srcs.find(y => y.type === 'salario') || srcs[0]).id) === x.id ? 'on' : ''}" data-src="${x.id}">${incTile(x.type)}${esc(x.name)}</button>`).join('')}</div>` : ''}
+    </div>` : '';
+    $('#subs-daily-t')?.addEventListener('click', () => { db.subCfg = { ...(db.subCfg || {}), daily: !cfg.daily }; save(); render(); toast(db.subCfg.daily ? `Assinaturas divididas: ${fmt(perDayS)} por dia` : 'Assinaturas voltam a contar no dia da cobrança'); });
+    $('#subs-daily-src')?.addEventListener('click', e => { const b = e.target.closest('[data-src]'); if (!b) return; db.subCfg = { ...(db.subCfg || {}), pocket: b.dataset.src }; save(); render(); });
     $('#subs-hero').innerHTML = subs().length ? `<div class="parc-hero subs">
         <small>Assinaturas por mês</small><b class="ph-big">${fmt(month)}</b>
         <div class="ph-row"><div><small>Por ano</small><b>${fmt(month * 12)}</b></div><div><small>Por dia</small><b>${fmt(month / dimOf(today))}</b></div><div><small>Ainda neste mês</small><b>${fmt(thisMonthLeft)}</b></div></div>

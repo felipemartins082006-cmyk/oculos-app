@@ -85,7 +85,8 @@ Diferenças em relação ao Android:
   **saldo disponível** e em quantos meses as parcelas **zeram** (a partir daí, superávit).
 - **Assinaturas** (aba ao lado de Parcelados e em Mais): valor por mês/ano/dia, próximas cobranças,
   cancelar sem perder o histórico, e detecção nos extratos (Netflix, Spotify, academia…), com aviso para
-  não lançar duas vezes o que já vem pelo extrato.
+  não lançar duas vezes o que já vem pelo extrato. Também tem a opção **"Dividir as assinaturas do mês por
+  dia"**: o total do mês ÷ dias do mês sai todo dia do saldo escolhido.
 - **VR no modo "dias que faltam"**: por dia = saldo atual ÷ dias que faltam no mês.
 - **Vários lançamentos de uma vez**: botão "Vários" na janela de lançamento. Mesma data e conta para
   todos; cada linha tem nome, valor e categoria (adivinhada pelo nome). Enter pula para o próximo campo.
