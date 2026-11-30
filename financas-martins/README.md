@@ -87,7 +87,16 @@ Diferenças em relação ao Android:
   cancelar sem perder o histórico, e detecção nos extratos (Netflix, Spotify, academia…), com aviso para
   não lançar duas vezes o que já vem pelo extrato. Também tem a opção **"Dividir as assinaturas do mês por
   dia"**: o total do mês ÷ dias do mês sai todo dia do saldo escolhido.
-- **VR no modo "dias que faltam"**: por dia = saldo atual ÷ dias que faltam no mês.
+- **VR no modo "dias que faltam"**: por dia = saldo atual ÷ dias que faltam no mês. Se a conta do VR tem
+  extrato (com as recargas) ou saldo inicial, o saldo atual é o da própria conta; "Ajustar para o saldo
+  real" corrige quando quiser. Só zera quando o dinheiro acaba de verdade.
+- **Parcelas + assinaturas juntas por dia** (uma chave só, nas duas abas): o custo fixo do mês ÷ 30/31 é
+  descontado todo dia do saldo escolhido (ex.: salário livre de R$ 1.100 ÷ 30 = R$ 36,67, menos R$ 15,93
+  de fixos = R$ 20,74 por dia para gastar). O cartão do saldo mostra "Fixos" separado do que você gastou.
+- **Seu mês em blocos** (Início): uma pilastra com o que você tem para gastar (renda livre, sem VR) e, ao
+  lado, tijolos empilhados de parcelas, assinaturas e consumo por categoria, com a linha do limite.
+  Modo Mês ou Dia; tocar num tijolo mostra o valor e quanto ele pesa.
+- **O que mostrar** (Mais): esconder os blocos, o gráfico "Saldo em conta no tempo" e a aba Patrimônio.
 - **Vários lançamentos de uma vez**: botão "Vários" na janela de lançamento. Mesma data e conta para
   todos; cada linha tem nome, valor e categoria (adivinhada pelo nome). Enter pula para o próximo campo.
 - **Teclado do valor sempre à vista**: fica preso embaixo da janela junto com o Salvar; some enquanto o

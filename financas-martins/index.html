@@ -77,6 +77,7 @@
       </div>
 
       <div id="income-home"></div>
+      <div class="card pillar-card hidden" id="pillar-card"></div>
       <div class="quick">
         <button data-action="new" data-type="out"><span class="q-ic out"><svg viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></svg></span>Gasto</button>
         <button data-action="new" data-type="in"><span class="q-ic in"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></span>Entrada</button>
@@ -135,7 +136,7 @@
         <div class="chart-box"><canvas id="chart-months"></canvas></div>
       </div>
 
-      <div class="card">
+      <div class="card" id="wealth-card">
         <div class="card-head"><div><h3>Saldo em conta no tempo</h3><p>Dinheiro nas contas − cartão em aberto (investimentos ficam na aba Patrimônio)</p></div></div>
         <div class="chart-box tall"><canvas id="chart-wealth"></canvas></div>
       </div>
@@ -346,6 +347,11 @@
       <span class="grow"><b>Seus investimentos</b><small>Renda fixa, renda variável, proventos e quanto rende por mês</small></span>
       <svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
     </button>
+
+    <div class="card">
+      <div class="card-head"><div><h3>O que mostrar</h3><p>Esconda o que atrapalha a sua análise. Dá para voltar quando quiser.</p></div></div>
+      <div class="show-opts" id="show-opts"></div>
+    </div>
 
     <button class="export-card parc-link" data-go="parcelas">
       <span class="ex-ic"><svg viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M2.5 10h19M6.5 15h3M12.5 15h1M15.5 15h1"/></svg></span>

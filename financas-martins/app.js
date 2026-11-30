@@ -403,7 +403,10 @@
   }
   const hasData = () => db.txs.length > 0 || virtualIncome().length > 0;
   const active = () => db.txs.filter(t => !t.off).concat(virtualIncome(), virtualParcels(), virtualSubs());
-  const parcDailyOn = () => !!db.parcCfg?.daily && parcs().length > 0;
+  const fixCfg = () => { if (!db.fixCfg && (db.parcCfg?.daily || db.subCfg?.daily)) db.fixCfg = { daily: true, pocket: db.parcCfg?.pocket || db.subCfg?.pocket || null }; return db.fixCfg || {}; };
+  const fixDailyOn = () => !!fixCfg().daily && (parcs().length > 0 || (db.subs || []).length > 0);
+  const fixMonthTotal = k => r2(parcMonthTotal(k) + subMonthTotal(k));
+  function fixMonthDaily(k, d) { const tot = fixMonthTotal(k); if (!tot) return 0; const dim = dimOf(d), day = +d.slice(8); return r2(r2(tot * day / dim) - r2(tot * (day - 1) / dim)); }
   // total das parcelas do mês ÷ dias do mês (com o último dia acertando os centavos)
   function parcMonthTotal(k) { let v = 0; for (const p of parcs()) for (let i = 0; i < p.n; i++) if (parcDate(p, i).slice(0, 7) === k) v += parcValue(p, i); return r2(v); }
   function parcMonthDaily(k, d) { const tot = parcMonthTotal(k); if (!tot) return 0; const dim = dimOf(d), day = +d.slice(8); return r2(r2(tot * day / dim) - r2(tot * (day - 1) / dim)); }
@@ -619,6 +622,8 @@
     const has = hasData();
     renderNag();
     renderIncomeCard();
+    renderPillar();
+    $('#wealth-card').classList.toggle('hidden', !showOpt('wealth'));
     $('#empty-state').classList.toggle('hidden', has);
     $('#dashboard').classList.toggle('hidden', !has);
     renderTop();
@@ -1572,7 +1577,21 @@
     methodsCfg().custom.push({ id: 'm' + uid(), name: name.slice(0, 30), bank: $('#method-new-bank').value || null });
     save(); $('#method-new-name').value = ''; renderMethods(); toast(`“${name}” adicionada às formas de pagamento`);
   });
+  const SHOW_OPTS = [
+    ['pillar', 'Blocos do mês no Início', 'Pilastra com o que você tem × parcelas, assinaturas e consumo'],
+    ['wealth', 'Gráfico “Saldo em conta no tempo”', 'A linha de subida e descida do saldo no Início'],
+    ['pat', 'Aba Patrimônio nos investimentos', 'O crescimento do patrimônio dia a dia com os proventos'],
+  ];
+  function renderShowOpts() {
+    $('#show-opts').innerHTML = SHOW_OPTS.map(([k, t, d]) => `<div class="toggle-row" style="margin-top:0"><div class="grow"><b>${t}</b><small>${d}</small></div><button type="button" class="switch ${showOpt(k) ? 'on' : ''}" data-show="${k}" role="switch" aria-label="${t}"><i></i></button></div>`).join('');
+  }
+  $('#show-opts').addEventListener('click', e => {
+    const b = e.target.closest('[data-show]'); if (!b) return;
+    db.show = { ...(db.show || {}), [b.dataset.show]: !showOpt(b.dataset.show) }; save(); renderShowOpts();
+    toast(showOpt(b.dataset.show) ? 'Voltou a aparecer' : 'Escondido. Para mostrar de novo, volte aqui');
+  });
   function renderSettings() {
+    renderShowOpts();
     renderBackup();
     renderLook();
     renderMethods();
@@ -1777,23 +1796,17 @@
     if (pCache && pCache.db === db && pCache.key === key) return pCache.list;
     const inc = {}, out = {};
     for (const t of virtualIncome()) { const k = `${t.inc}|${t.date}`; inc[k] = r2((inc[k] || 0) + t.amount); }
-    // parcelas do mês divididas por dia: saem todo dia do saldo escolhido, e não no dia de cada parcela
-    const pd0 = parcDailyOn() ? (srcs.find(x => x.id === db.parcCfg.pocket) || srcs.find(x => x.type === 'salario') || srcs[0]) : null;
-    const trackedKeys = pd0 ? new Set(parcs().map(p => p.src).filter(Boolean)) : null;
-    if (pd0) for (let d = pd0.start; d <= today; d = addDays(d, 1)) {
-      const v = parcMonthDaily(d.slice(0, 7), d); if (!v) continue;
-      const k = `${pd0.id}|${d}`; out[k] = r2((out[k] || 0) + v);
+    // custo fixo do mês (parcelas + assinaturas) ÷ dias do mês: sai todo dia do saldo escolhido,
+    // e não mais no dia de cada parcela/cobrança
+    const fx0 = fixDailyOn() ? (srcs.find(x => x.id === db.fixCfg.pocket) || srcs.find(x => x.type === 'salario') || srcs[0]) : null;
+    const parcKeys = fx0 ? new Set(parcs().map(p => p.src).filter(Boolean)) : null;
+    const subKeys = fx0 ? new Set(subs().map(x => x.src).filter(Boolean)) : null;
+    const fixd = {};
+    if (fx0) for (let d = fx0.start; d <= today; d = addDays(d, 1)) {
+      const v = fixMonthDaily(d.slice(0, 7), d); if (v) fixd[`${fx0.id}|${d}`] = v;
     }
-    // assinaturas do mês divididas por dia, do mesmo jeito
-    const sd0 = subDailyOn() ? (srcs.find(x => x.id === db.subCfg.pocket) || srcs.find(x => x.type === 'salario') || srcs[0]) : null;
-    const subKeys = sd0 ? new Set(subs().map(x => x.src).filter(Boolean)) : null;
-    if (sd0) for (let d = sd0.start; d <= today; d = addDays(d, 1)) {
-      const v = subMonthDaily(d.slice(0, 7), d); if (!v) continue;
-      const k = `${sd0.id}|${d}`; out[k] = r2((out[k] || 0) + v);
-    }
-    for (const t of db.txs.concat(pd0 ? [] : virtualParcels(), sd0 ? [] : virtualSubs())) {
-      if (pd0 && t.amount < 0 && trackedKeys.size && trackedKeys.has(parcKeyOf(t))) continue;
-      if (sd0 && t.amount < 0 && subKeys.size && subKeys.has(`${norm(merchant(t.desc))}|${t.bank}`)) continue;
+    for (const t of db.txs.concat(fx0 ? [] : virtualParcels(), fx0 ? [] : virtualSubs())) {
+      if (fx0 && t.amount < 0 && (parcKeys.size && parcKeys.has(parcKeyOf(t)) || subKeys.size && subKeys.has(`${norm(merchant(t.desc))}|${t.bank}`))) continue;
       if (t.off || isNeutral(t)) continue;
       if (t.amount > 0 && !t.pocket) continue; // entradas dos extratos só entram num saldo se você escolher
       const p = pocketOf(t, srcs); if (!p) continue;
@@ -1805,12 +1818,32 @@
       const adj = (db.pocketAdj || {})[s.id] || {};
       const cyc = cycleOn(s) && !leftMode(s);
       let bal = 0; const days = []; let need = null;
+      // VR com a conta do VR importada/cadastrada: o saldo atual é o da própria conta (extrato), não uma estimativa
+      const vb = s.type === 'vr' && leftMode(s) ? bankById(s.bank) : null;
+      const vTx = vb ? db.txs.filter(t => !t.off && t.bank === vb.id) : [];
+      if (vb && (+vb.initial || vTx.some(t => t.amount > 0))) {
+        const adj = (db.pocketAdjL || {})[s.id] || {};
+        const byDay = {}; let before = +vb.initial || 0;
+        for (const t of vTx) { if (t.date < s.start) before += t.amount; else (byDay[t.date] ||= { i: 0, o: 0 })[t.amount > 0 ? 'i' : 'o'] += Math.abs(t.amount); }
+        let bal = r2(before);
+        for (let d = s.start; d <= end; d = addDays(d, 1)) {
+          const x = byDay[d] || { i: 0, o: 0 }, i = r2(x.i), o = r2(x.o);
+          let have = r2(bal + i), mark = '';
+          if (adj[d] != null) { have = adj[d]; mark = 'adj'; }
+          const left = daysLeft(s, d), close = r2(Math.max(0, have - o)), share = r2(close / left);
+          days.push({ d, open: bal, inc: i, out: o, fix: 0, bal: close, have, share, left, avail: share, mark });
+          bal = close;
+        }
+        const last = days[days.length - 1] || { d: today, open: 0, inc: 0, out: 0, bal: 0, have: 0, share: 0, left: 1, avail: 0 };
+        return { src: s, days, today: { ...last, total: last.bal, bal: last.avail }, ended: !!(s.end && s.end < today), need: null, left: true, acct: vb.id };
+      }
       if (leftMode(s)) {
         const adj = (db.pocketAdjL || {})[s.id] || {};
         // o que sobrou de verdade ÷ dias que faltam. Vale-refeição não fica negativo: acabou, é zero.
         const floor = s.type === 'vr';
         for (let d = s.start; d <= end; d = addDays(d, 1)) {
-          const i = inc[`${s.id}|${d}`] || 0, o = out[`${s.id}|${d}`] || 0;
+          const f = fixd[`${s.id}|${d}`] || 0;
+          const i = inc[`${s.id}|${d}`] || 0, o = r2((out[`${s.id}|${d}`] || 0) + f);
           let have, mark = '';
           if (adj[d] != null) { have = adj[d]; mark = 'adj'; }
           else { have = r2(bal + i); if (d === s.start && +s.openBal) { have = r2(have + +s.openBal); mark = 'ini'; } }
@@ -1820,14 +1853,15 @@
           let close = r2(have - o);
           if (floor) close = Math.max(0, close);
           const share = r2(close / left), avail = share;
-          days.push({ d, open: bal, inc: i, out: o, bal: close, have, share, left, avail, mark });
+          days.push({ d, open: bal, inc: i, out: o, fix: f, bal: close, have, share, left, avail, mark });
           bal = close;
         }
         const last = days[days.length - 1] || { d: today, open: 0, inc: 0, out: 0, bal: 0, have: 0, share: 0, left: 1, avail: 0 };
         return { src: s, days, today: { ...last, total: last.bal, bal: last.avail }, ended: !!(s.end && s.end < today), need: null, left: true };
       }
       for (let d = s.start; d <= end; d = addDays(d, 1)) {
-        const i = inc[`${s.id}|${d}`] || 0, o = out[`${s.id}|${d}`] || 0;
+        const f = fixd[`${s.id}|${d}`] || 0;
+        const i = inc[`${s.id}|${d}`] || 0, o = r2((out[`${s.id}|${d}`] || 0) + f);
         let open = bal, mark = '';
         if (adj[d] != null) { open = adj[d]; mark = 'adj'; }
         else if (d === s.start && +s.openBal) { open = +s.openBal; mark = 'ini'; }
@@ -1837,7 +1871,7 @@
           if (d >= addDays(today, -6)) need = d;
         }
         bal = r2(open + i - o);
-        days.push({ d, open, inc: i, out: o, bal, mark });
+        days.push({ d, open, inc: i, out: o, fix: f, bal, mark });
       }
       const last = days[days.length - 1] || { d: today, open: 0, inc: 0, out: 0, bal: 0 };
       return { src: s, days, today: last, ended: !!(s.end && s.end < today), need };
@@ -1855,7 +1889,7 @@
       <div class="pk-val ${t.bal < 0 ? 'neg' : ''}">${t.bal < 0 ? '−' : ''}${fmt(Math.abs(t.bal))}</div>
       ${p.left
         ? `<div class="pk-flow"><span>Saldo ${fmt(t.total)} ÷ ${t.left} dia${t.left > 1 ? 's' : ''}</span><span>Saiu hoje −${fmt(t.out)}</span></div>`
-        : `<div class="pk-flow"><span>${t.mark === 'adj' ? 'Saldo real' : t.mark === 'ini' ? 'Já tinha' : t.mark === 'cycle' ? 'Recomeçou' : 'Ontem'} ${sign(t.open)}</span><span>Entrou +${fmt(t.inc)}</span><span>Saiu −${fmt(t.out)}</span></div>`}
+        : `<div class="pk-flow"><span>${t.mark === 'adj' ? 'Saldo real' : t.mark === 'ini' ? 'Já tinha' : t.mark === 'cycle' ? 'Recomeçou' : 'Ontem'} ${sign(t.open)}</span><span>Entrou +${fmt(t.inc)}</span>${t.fix ? `<span>Fixos −${fmt(t.fix)}</span>` : ''}<span>Gastou −${fmt(r2(t.out - (t.fix || 0)))}</span></div>`}
       ${p.need ? `<div class="pk-need">${svg('edit')} A recarga chegou: toque e diga quanto sobrou</div>` : ''}
       ${big ? `<div class="pk-spark"><canvas id="spark-${p.src.id}"></canvas></div>` : ''}
     </button>`;
@@ -1881,7 +1915,7 @@
     $('#pocket-icon').style.cssText = `background:${alpha(c, .14)};color:${c}`;
     $('#pocket-icon').innerHTML = svg(ty.ic);
     $('#pocket-title').textContent = p.src.name;
-    $('#pocket-sub').textContent = `Hoje: ${p.today.bal < 0 ? '−' : ''}${fmt(Math.abs(p.today.bal))} · ${p.src.mode === 'daily' ? (p.left ? `${fmt(p.today.share)} por dia (saldo atual ${fmt(p.today.total)} ÷ ${p.today.left} dia${p.today.left > 1 ? 's' : ''} que falta${p.today.left > 1 ? 'm' : ''} no mês)` : `${fmt(p.src.monthly / dimOf(todayStr()))} por dia (÷ ${dimOf(todayStr())} dias do mês)`) : `${fmt(p.src.monthly)} no dia ${p.src.payday}`}`;
+    $('#pocket-sub').textContent = `Hoje: ${p.today.bal < 0 ? '−' : ''}${fmt(Math.abs(p.today.bal))} · ${p.src.mode === 'daily' ? (p.left ? `${fmt(p.today.share)} por dia (saldo atual ${fmt(p.today.total)} ÷ ${p.today.left} dia${p.today.left > 1 ? 's' : ''} que falta${p.today.left > 1 ? 'm' : ''} no mês)` : `${fmt(freeMonthly(p.src) / dimOf(todayStr()))} por dia (÷ ${dimOf(todayStr())} dias do mês)${p.today.fix ? ` − ${fmt(p.today.fix)} de parcelas e assinaturas = ${fmt(r2(freeMonthly(p.src) / dimOf(todayStr()) - p.today.fix))} livres` : ''}`) : `${fmt(freeMonthly(p.src))} no dia ${p.src.payday}`}`;
     const days = p.days.slice(-31);
     setChart('pocket', $('#chart-pocket'), {
       type: 'bar',
@@ -1935,6 +1969,65 @@
   $('#pocket-close').addEventListener('click', closePocket);
   $('#pocket-backdrop').addEventListener('click', closePocket);
 
+  /* ---------- Pilastra: o que você tem para gastar × parcelas + assinaturas + consumo ---------- */
+  let pillarMode = 'month', pillarSel = null;
+  function pillarData() {
+    const today = todayStr(), k = today.slice(0, 7), dim = dimOf(today), day = pillarMode === 'day';
+    // o que tem para gastar: renda livre (salário − parte do investimento + outras fontes), sem VR e sem rendimentos
+    const srcs = incomes().filter(x => x.mode !== 'off' && x.type !== 'vr' && x.type !== 'invest' && x.start <= today && (!x.end || x.end >= today));
+    const have = r2(srcs.reduce((a, x) => a + freeMonthly(x), 0));
+    // consumo: gastos do mês (ou de hoje), sem VR, sem parcelas/assinaturas (essas têm tijolo próprio)
+    const pKeys = new Set(parcs().map(p => p.src).filter(Boolean)), sKeys = new Set(subs().map(x => x.src).filter(Boolean));
+    const cons = {};
+    for (const t of db.txs) {
+      if (t.off || t.amount >= 0 || isNeutral(t) || isVRtx(t)) continue;
+      if (day ? t.date !== today : t.date.slice(0, 7) !== k) continue;
+      if (parcParse(t) || (pKeys.size && pKeys.has(parcKeyOf(t))) || (sKeys.size && sKeys.has(`${norm(merchant(t.desc))}|${t.bank}`))) continue;
+      cons[t.cat] = r2((cons[t.cat] || 0) - t.amount);
+    }
+    let catList = Object.entries(cons).sort((a, b) => b[1] - a[1]);
+    if (catList.length > 6) { const rest = catList.slice(5).reduce((a, [, v]) => a + v, 0); catList = catList.slice(0, 5).concat([['__rest', r2(rest)]]); }
+    // parcelas do mês: as cadastradas + as que vieram no extrato com "03/10" e não estão cadastradas
+    let parcM = parcMonthTotal(k);
+    for (const t of db.txs) if (!t.off && t.amount < 0 && t.date.slice(0, 7) === k && parcParse(t) && !(pKeys.size && pKeys.has(parcKeyOf(t))) && !isVRtx(t)) parcM = r2(parcM - t.amount);
+    const subM = subMonthTotal(k);
+    const div = day ? dim : 1;
+    const bricks = [
+      { id: 'parc', name: 'Parcelas', v: r2(parcM / div), color: '#ffb84d', hint: day ? `${fmt(parcM)} no mês ÷ ${dim} dias` : 'cobradas neste mês' },
+      { id: 'subs', name: 'Assinaturas', v: r2(subM / div), color: '#c084fc', hint: day ? `${fmt(subM)} no mês ÷ ${dim} dias` : 'cobradas neste mês' },
+      ...catList.map(([c, v]) => ({ id: c, name: c === '__rest' ? 'Outros consumos' : CAT[c]?.name || 'Outros', v, color: c === '__rest' ? '#8a90a2' : CAT[c]?.color || '#8a90a2', hint: day ? 'gasto hoje' : 'gasto neste mês' })),
+    ].filter(x => x.v > 0);
+    return { have: r2(have / div), used: r2(bricks.reduce((a, x) => a + x.v, 0)), bricks, day, dim, hasIncome: srcs.length > 0 };
+  }
+  function renderPillar() {
+    const el = $('#pillar-card');
+    if (!showOpt('pillar')) { el.classList.add('hidden'); return; }
+    const P = pillarData();
+    if (!P.hasIncome && !P.bricks.length) { el.classList.add('hidden'); return; }
+    el.classList.remove('hidden');
+    const max = Math.max(P.have, P.used, 1), H = 230, hpx = v => Math.max(v > 0 ? 6 : 0, Math.round(v / max * H));
+    const over = r2(P.used - P.have), pct = P.have ? Math.round(P.used / P.have * 100) : 0;
+    const sel = P.bricks.find(b => b.id === pillarSel);
+    const status = !P.hasIncome ? 'Cadastre sua renda em Renda para ver quanto ainda dá para gastar.'
+      : over > 0 ? `Passou <b class="neg">${fmt(over)}</b> do que você tem ${P.day ? 'por dia' : 'no mês'} (${pct}%).`
+      : pct >= 85 ? `Atenção: já usou <b>${pct}%</b>. Sobram <b>${fmt(-over)}</b>.`
+      : `Usou <b>${pct}%</b>. Ainda sobram <b class="pos">${fmt(-over)}</b> ${P.day ? 'hoje' : 'neste mês'}.`;
+    el.innerHTML = `<div class="card-head"><div><h3>Seu ${P.day ? 'dia' : 'mês'} em blocos</h3><p>Sem o VR. Toque num bloco para ver o valor.</p></div>
+        <div class="seg small pl-seg"><button type="button" data-pm="month" class="${P.day ? '' : 'active'}">Mês</button><button type="button" data-pm="day" class="${P.day ? 'active' : ''}">Dia</button></div></div>
+      <div class="pillar-wrap" style="height:${H + 34}px">
+        <div class="pl-col"><div class="pl-stack" style="height:${H}px"><div class="pl-have ${pillarSel === 'have' ? 'on' : ''}" data-pb="have" style="height:${hpx(P.have)}px"><span>${fmt(P.have)}</span></div></div><small>Para gastar</small></div>
+        <div class="pl-col"><div class="pl-stack" style="height:${H}px">
+            ${P.hasIncome ? `<div class="pl-limit" style="bottom:${hpx(P.have)}px"><span>limite</span></div>` : ''}
+            ${P.bricks.map(b => `<div class="pl-brick ${pillarSel === b.id ? 'on' : ''}" data-pb="${b.id}" style="height:${hpx(b.v)}px;background:${b.color}">${hpx(b.v) >= 22 ? `<span>${esc(b.name)}</span>` : ''}</div>`).join('') || '<div class="pl-empty">Nada gasto ainda</div>'}
+          </div><small>${fmt(P.used)} usados</small></div>
+      </div>
+      <div class="pl-detail">${sel ? `<i style="background:${sel.color}"></i><span><b>${esc(sel.name)}</b> · ${fmt(sel.v)} · ${P.have ? Math.round(sel.v / P.have * 100) + '% do que você tem' : ''}<small>${esc(sel.hint)}</small></span>` : pillarSel === 'have' ? `<i style="background:var(--in)"></i><span><b>Para gastar</b> · ${fmt(P.have)}<small>renda livre ${P.day ? `÷ ${P.dim} dias` : 'do mês'} (sem VR e sem o que vai para investir)</small></span>` : `<span>${status}</span>`}</div>
+      <div class="pl-legend">${P.bricks.map(b => `<button type="button" data-pb="${b.id}" class="${pillarSel === b.id ? 'on' : ''}"><i style="background:${b.color}"></i>${esc(b.name)} <b>${fmt(b.v)}</b></button>`).join('')}</div>`;
+    el.onclick = e => {
+      const m = e.target.closest('[data-pm]'); if (m) { pillarMode = m.dataset.pm; pillarSel = null; renderPillar(); return; }
+      const b = e.target.closest('[data-pb]'); if (b) { pillarSel = pillarSel === b.dataset.pb ? null : b.dataset.pb; if (navigator.vibrate) navigator.vibrate(6); renderPillar(); }
+    };
+  }
   function renderIncomeCard() {
     const el = $('#income-home');
     if (!incomes().length) {
@@ -2226,7 +2319,10 @@
     sl?.addEventListener('change', () => { iv.count.pct = +sl.value; save(); render(); });
   }
 
+  const showOpt = k => (db.show || {})[k] !== false;
   function renderInvest() {
+    if (!showOpt('pat') && invTab === 'pat') invTab = 'inv';
+    $('#inv-tabs').classList.toggle('hidden', !showOpt('pat'));
     $$('#inv-tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === invTab));
     $('#tab-pat').classList.toggle('hidden', invTab !== 'pat');
     $('#tab-inv').classList.toggle('hidden', invTab !== 'inv');
@@ -2982,6 +3078,36 @@
     const a = active();
     return { v: r2(db.banks.filter(b => b.type !== 'credito').reduce((s, b) => s + (+b.initial || 0) + a.filter(t => t.bank === b.id).reduce((x, t) => x + t.amount, 0), 0)), from: 'contas' };
   }
+  // opção única: parcelas + assinaturas do mês ÷ dias do mês, descontadas todo dia de um saldo (ex.: Salário)
+  function fixDailyHtml() {
+    if (!parcs().length && !subs().length) return '';
+    const today = todayStr(), k = today.slice(0, 7), dim = dimOf(today), cfg = fixCfg(), srcs = pocketSources();
+    const pM = parcMonthTotal(k), sM = subMonthTotal(k), tot = r2(pM + sM), per = r2(tot / dim);
+    const target = srcs.find(x => x.id === cfg.pocket) || srcs.find(x => x.type === 'salario') || srcs[0];
+    const base = target ? perDayNow(target) : 0;
+    return `<div class="parc-daily">
+      <div class="toggle-row" style="margin-top:0"><div class="grow"><b>Descontar parcelas + assinaturas por dia</b><small>${cfg.daily
+        ? `Tudo que é cobrado no mês junto, dividido pelos dias: o resto é o que você tem para gastar.`
+        : 'Junta as parcelas e as assinaturas do mês, divide por 30 ou 31 e desconta todo dia do seu saldo, em vez de pesar no dia de cada cobrança.'}</small></div>
+        <button type="button" class="switch ${cfg.daily ? 'on' : ''}" data-fix="toggle" role="switch" aria-label="Descontar parcelas e assinaturas por dia"><i></i></button></div>
+      <div class="fix-math">
+        <div><span>Parcelas em ${MES_LONGO[+k.slice(5) - 1]}</span><b>${fmt(pM)}</b></div>
+        <div><span>+ Assinaturas</span><b>${fmt(sM)}</b></div>
+        <div class="tot"><span>= Custo fixo do mês ÷ ${dim} dias</span><b>${fmt(per)}/dia</b></div>
+        ${cfg.daily && target ? `<div class="res"><span>${esc(target.name)}: ${fmt(base)}/dia − ${fmt(per)} de fixos</span><b>${fmt(r2(base - per))}/dia livres</b></div>` : ''}
+      </div>
+      ${cfg.daily && srcs.length > 1 ? `<span class="fs-lbl">Desconta do saldo</span><div class="pick-row one">${srcs.map(x => `<button type="button" class="pick ${target?.id === x.id ? 'on' : ''}" data-fix-src="${x.id}">${incTile(x.type)}${esc(x.name)}</button>`).join('')}</div>` : ''}
+    </div>`;
+  }
+  function bindFixDaily(root) {
+    $(root).onclick = e => {
+      if (e.target.closest('[data-fix="toggle"]')) {
+        db.fixCfg = { ...fixCfg(), daily: !fixCfg().daily }; save(); render();
+        toast(db.fixCfg.daily ? 'Parcelas + assinaturas descontadas por dia' : 'Parcelas e assinaturas voltam a contar no dia de cada cobrança'); return;
+      }
+      const b = e.target.closest('[data-fix-src]'); if (b) { db.fixCfg = { ...fixCfg(), pocket: b.dataset.fixSrc }; save(); render(); }
+    };
+  }
   function renderParcels() {
     $$('#parc-tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === parcTab));
     $('#parc-pane').classList.toggle('hidden', parcTab !== 'parc');
@@ -3012,17 +3138,7 @@
       data: { labels: months.map(mShort), datasets: [{ data: per, backgroundColor: months.map((_, i) => i === 0 ? 'rgba(255,255,255,.9)' : 'rgba(255,255,255,.45)'), borderRadius: 6, borderSkipped: false, maxBarThickness: 18 }] },
       options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { ...tooltip, callbacks: { title: it => mLong(months[it[0].dataIndex]), label: c => `${fmt(c.parsed.y)} em parcelas` } } }, scales: { x: { grid: { display: false }, ticks: { color: 'rgba(255,255,255,.75)', font: { size: 10.5, weight: '700' }, maxRotation: 0, autoSkip: true, maxTicksLimit: 6 }, border: { display: false } }, y: { display: false, beginAtZero: true } } },
     });
-    // opção: dividir o total de parcelas do mês pelos dias do mês
-    const srcs = pocketSources(), cfg = db.parcCfg || {};
-    $('#parc-daily').innerHTML = all.length ? `<div class="parc-daily">
-      <div class="toggle-row" style="margin-top:0"><div class="grow"><b>Dividir as parcelas do mês por dia</b><small>${cfg.daily
-        ? `${fmt(per[0])} de parcelas em ${MES_LONGO[+month.slice(5) - 1]} ÷ ${dim} dias = <b>${fmt(perDay)}</b> por dia${srcs.length ? ', descontados do saldo escolhido abaixo. O que você gastar sai do que sobra.' : '. Cadastre sua renda para descontar de um saldo do dia.'}`
-        : 'Em vez de a fatura pesar de uma vez, o total das parcelas do mês é dividido pelos dias do mês e sai todo dia do seu saldo.'}</small></div>
-        <button type="button" class="switch ${cfg.daily ? 'on' : ''}" id="parc-daily-t" role="switch" aria-label="Dividir as parcelas do mês por dia"><i></i></button></div>
-      ${cfg.daily && srcs.length > 1 ? `<span class="fs-lbl">Sai do saldo</span><div class="pick-row one" id="parc-daily-src">${srcs.map(x => `<button type="button" class="pick ${(cfg.pocket || (srcs.find(y => y.type === 'salario') || srcs[0]).id) === x.id ? 'on' : ''}" data-src="${x.id}">${incTile(x.type)}${esc(x.name)}</button>`).join('')}</div>` : ''}
-    </div>` : '';
-    $('#parc-daily-t')?.addEventListener('click', () => { db.parcCfg = { ...(db.parcCfg || {}), daily: !cfg.daily }; save(); render(); toast(db.parcCfg.daily ? `Parcelas divididas: ${fmt(perDay)} por dia` : 'Parcelas voltam a contar no dia de cada uma'); });
-    $('#parc-daily-src')?.addEventListener('click', e => { const b = e.target.closest('[data-src]'); if (!b) return; db.parcCfg = { ...(db.parcCfg || {}), pocket: b.dataset.src }; save(); render(); });
+    $('#parc-daily').innerHTML = fixDailyHtml(); bindFixDaily('#parc-daily');
     const card = ({ p, s }) => {
       const b = bankById(p.bank), pc = Math.round(s.paid / p.n * 100);
       return `<button class="parc-item ${s.done ? 'done' : ''}" data-parc="${p.id}">
@@ -3148,17 +3264,7 @@
     const month = r2(on.reduce((a, x) => a + +x.value, 0));
     const nexts = on.map(x => ({ x, d: subNext(x) })).filter(o => o.d).sort((a, b) => a.d.localeCompare(b.d));
     const thisMonthLeft = r2(nexts.filter(o => o.d.slice(0, 7) === today.slice(0, 7)).reduce((a, o) => a + +o.x.value, 0));
-    // opção: dividir o total de assinaturas do mês pelos dias do mês
-    const srcs = pocketSources(), cfg = db.subCfg || {}, mk = today.slice(0, 7), dimT = dimOf(today), mTot = subMonthTotal(mk), perDayS = r2(mTot / dimT);
-    $('#subs-daily').innerHTML = subs().length ? `<div class="parc-daily">
-      <div class="toggle-row" style="margin-top:0"><div class="grow"><b>Dividir as assinaturas do mês por dia</b><small>${cfg.daily
-        ? `${fmt(mTot)} de assinaturas em ${MES_LONGO[+mk.slice(5) - 1]} ÷ ${dimT} dias = <b>${fmt(perDayS)}</b> por dia${srcs.length ? ', descontados do saldo escolhido abaixo. O que você gastar sai do que sobra.' : '. Cadastre sua renda para descontar de um saldo do dia.'}`
-        : 'Em vez de cada assinatura pesar no dia da cobrança, o total do mês é dividido pelos dias do mês e sai todo dia do seu saldo.'}</small></div>
-        <button type="button" class="switch ${cfg.daily ? 'on' : ''}" id="subs-daily-t" role="switch" aria-label="Dividir as assinaturas do mês por dia"><i></i></button></div>
-      ${cfg.daily && srcs.length > 1 ? `<span class="fs-lbl">Sai do saldo</span><div class="pick-row one" id="subs-daily-src">${srcs.map(x => `<button type="button" class="pick ${(cfg.pocket || (srcs.find(y => y.type === 'salario') || srcs[0]).id) === x.id ? 'on' : ''}" data-src="${x.id}">${incTile(x.type)}${esc(x.name)}</button>`).join('')}</div>` : ''}
-    </div>` : '';
-    $('#subs-daily-t')?.addEventListener('click', () => { db.subCfg = { ...(db.subCfg || {}), daily: !cfg.daily }; save(); render(); toast(db.subCfg.daily ? `Assinaturas divididas: ${fmt(perDayS)} por dia` : 'Assinaturas voltam a contar no dia da cobrança'); });
-    $('#subs-daily-src')?.addEventListener('click', e => { const b = e.target.closest('[data-src]'); if (!b) return; db.subCfg = { ...(db.subCfg || {}), pocket: b.dataset.src }; save(); render(); });
+    $('#subs-daily').innerHTML = fixDailyHtml(); bindFixDaily('#subs-daily');
     $('#subs-hero').innerHTML = subs().length ? `<div class="parc-hero subs">
         <small>Assinaturas por mês</small><b class="ph-big">${fmt(month)}</b>
         <div class="ph-row"><div><small>Por ano</small><b>${fmt(month * 12)}</b></div><div><small>Por dia</small><b>${fmt(month / dimOf(today))}</b></div><div><small>Ainda neste mês</small><b>${fmt(thisMonthLeft)}</b></div></div>
