@@ -102,6 +102,16 @@ Diferenças em relação ao Android:
   ajustes de saldo, aparência e preferências). O cartão de Backup diz o que vai junto, e a confirmação de
   restaurar mostra o conteúdo do arquivo antes de substituir. A planilha "Exportar tudo" ganhou as abas
   Parcelados e Assinaturas (a planilha é para ver; para restaurar use o arquivo de backup).
+- **Blocos 4.1**: botão **Dinheiro / VR** (cada um com seus tijolinhos). No dinheiro, a pilastra "Você tem" já
+  mostra as parcelas e assinaturas **cortadas** (tijolos listrados) e o que sobra **livre**; ao lado, o consumo,
+  com a linha "livre". **Histórico dos blocos**: últimos meses com livre × gastou e se você está melhorando.
+- **Fatura paga**: na tela "só esta fatura", o cartão mostra a **fatura aberta** (desde quando, quanto, tijolinhos
+  por categoria) e o botão **"✓ Fatura paga"**, que pergunta até quando ela foi (hoje, fim do mês passado, dia do
+  fechamento ou uma data) e começa uma nova do zero. Dá para informar o dia de fechamento, desfazer, e ver o
+  histórico das faturas pagas (com quanto subiu ou desceu). Nos blocos por Conta, a fatura paga sai e aparece "✓ paga".
+- **Fatura × o que você declarou** (fatura anexada): tijolinhos por situação — declarado certo, valor diferente,
+  faltou declarar, declarado a mais. Toque num tijolinho para ver os itens, corrigir para o valor do banco,
+  lançar os que faltam ou abrir o que sobrou. "Exportar conferência" gera uma planilha CSV.
 - **Só isso**: nos blocos do Início dá para agrupar por **Categoria** ou por **Conta** (Fatura Nubank, Santander,
   Inter…); tocar num bloco e em "Ver só isso" abre só aquela fatura/conta/categoria (ou só as parcelas, só as
   assinaturas), com troca de mês, divisão por categoria e a lista dos itens, sem ir para o Extrato. Na ficha de

@@ -2031,70 +2031,131 @@
     return !(parcParse(t) || (pKeys.size && pKeys.has(parcKeyOf(t))) || (sKeys.size && sKeys.has(`${norm(merchant(t.desc))}|${t.bank}`)));
   }
   const bankBrickName = b => !b ? 'Sem conta' : b.type === 'credito' ? `Fatura ${b.name}` : b.type === 'dinheiro' ? 'Dinheiro' : acctLabel(b);
-  function pillarData() {
-    const today = todayStr(), k = today.slice(0, 7), dim = dimOf(today), day = pillarMode === 'day';
-    // o que tem para gastar: renda livre (salário − parte do investimento + outras fontes), sem VR e sem rendimentos
-    const srcs = incomes().filter(x => x.mode !== 'off' && x.type !== 'vr' && x.type !== 'invest' && x.start <= today && (!x.end || x.end >= today));
-    const have = r2(srcs.reduce((a, x) => a + freeMonthly(x), 0));
-    // consumo: gastos do mês (ou de hoje), sem VR, sem parcelas/assinaturas (essas têm tijolo próprio)
+  let pillarScope = 'cash';
+  /* ----- fatura do cartão: aberta desde o último pagamento/fechamento ----- */
+  const cardCfg = id => (db.cards || {})[id] || { paid: [] };
+  function lastClosing(id, ref = todayStr()) {
+    const cd = +cardCfg(id).closeDay; if (!cd) return null;
+    const x = pd(ref); let c = ds(new Date(x.getFullYear(), x.getMonth(), Math.min(cd, dimOf(ref))));
+    if (c >= ref) { const p = new Date(x.getFullYear(), x.getMonth() - 1, 1); c = ds(new Date(p.getFullYear(), p.getMonth(), Math.min(cd, new Date(p.getFullYear(), p.getMonth() + 1, 0).getDate()))); }
+    return c;
+  }
+  function cycleStart(id) {
+    const c = cardCfg(id), last = (c.paid || []).at(-1);
+    let s0 = last ? addDays(last.to, 1) : todayStr().slice(0, 8) + '01';
+    const lc = lastClosing(id); if (lc && addDays(lc, 1) > s0) s0 = addDays(lc, 1);
+    return s0;
+  }
+  const cardOpen = id => { const from = cycleStart(id); const txs = db.txs.concat(virtualParcels(), virtualSubs()).filter(t => !t.off && t.bank === id && t.amount < 0 && !isNeutral(t) && t.date >= from && t.date <= todayStr()); return { from, txs, total: r2(txs.reduce((a, t) => a - t.amount, 0)) }; };
+  function pillarData(month = todayStr().slice(0, 7), mode = pillarMode, scope = pillarScope, group = pillarGroup) {
+    const today = todayStr(), cur = month === today.slice(0, 7), dim = dimOf(month + '-01'), day = mode === 'day' && cur, div = day ? dim : 1;
+    const mEnd = `${month}-${pad(dim)}`, vr = scope === 'vr';
+    // o que você tem: renda livre (dinheiro) ou o VR
+    const srcs = incomes().filter(x => x.mode !== 'off' && (vr ? x.type === 'vr' : x.type !== 'vr' && x.type !== 'invest') && x.start <= mEnd && (!x.end || x.end >= `${month}-01`));
+    const have = r2(srcs.reduce((a, x) => a + freeMonthly(x), 0) / div);
+    // fixos do mês (só no dinheiro): saem do que você tem, antes do consumo
     const pKeys = new Set(parcs().map(p => p.src).filter(Boolean));
-    const cons = {}, byBank = pillarGroup === 'bank';
+    let parcM = 0, subM = 0;
+    if (!vr) {
+      parcM = parcMonthTotal(month);
+      for (const t of db.txs) if (!t.off && t.amount < 0 && t.date.slice(0, 7) === month && parcParse(t) && !(pKeys.size && pKeys.has(parcKeyOf(t))) && !isVRtx(t)) parcM = r2(parcM - t.amount);
+      subM = subMonthTotal(month);
+    }
+    const fixed = [
+      { id: 'parc', name: 'Parcelas', v: r2(parcM / div), color: '#ffb84d', hint: day ? `${fmt(parcM)} no mês ÷ ${dim} dias, cortado do que você tem` : 'cobradas neste mês, cortadas do que você tem' },
+      { id: 'subs', name: 'Assinaturas', v: r2(subM / div), color: '#c084fc', hint: day ? `${fmt(subM)} no mês ÷ ${dim} dias, cortado do que você tem` : 'cobradas neste mês, cortadas do que você tem' },
+    ].filter(x => x.v > 0);
+    const fixedV = r2(fixed.reduce((a, x) => a + x.v, 0)), free = r2(Math.max(0, have - fixedV));
+    // consumo: o que você gastou (VR só com VR; dinheiro sem VR, sem parcelas e sem assinaturas)
+    const isCons = t => vr ? (!t.off && t.amount < 0 && !isNeutral(t) && isVRtx(t)) : consumes(t);
+    const inPeriod = t => day ? t.date === today : t.date.slice(0, 7) === month;
+    const cons = {}, hints = {}, paidInfo = [];
+    const byBank = group === 'bank' && !vr;
+    const cards = byBank && cur && !day ? db.banks.filter(x => x.type === 'credito') : [];
     for (const t of db.txs) {
-      if (day ? t.date !== today : t.date.slice(0, 7) !== k) continue;
-      if (!consumes(t)) continue;
+      if (!isCons(t)) continue;
+      const card = cards.find(c => c.id === t.bank);
+      if (card) continue; // cartão: entra pela fatura aberta (abaixo)
+      if (!inPeriod(t)) continue;
       const key = byBank ? `bank:${t.bank || ''}` : t.cat;
       cons[key] = r2((cons[key] || 0) - t.amount);
     }
-    let catList = Object.entries(cons).sort((a, b) => b[1] - a[1]);
-    if (catList.length > 6) { const rest = catList.slice(5).reduce((a, [, v]) => a + v, 0); catList = catList.slice(0, 5).concat([['__rest', r2(rest)]]); }
-    // parcelas do mês: as cadastradas + as que vieram no extrato com "03/10" e não estão cadastradas
-    let parcM = parcMonthTotal(k);
-    for (const t of db.txs) if (!t.off && t.amount < 0 && t.date.slice(0, 7) === k && parcParse(t) && !(pKeys.size && pKeys.has(parcKeyOf(t))) && !isVRtx(t)) parcM = r2(parcM - t.amount);
-    const subM = subMonthTotal(k);
-    const div = day ? dim : 1;
-    const bricks = [
-      { id: 'parc', name: 'Parcelas', v: r2(parcM / div), color: '#ffb84d', hint: day ? `${fmt(parcM)} no mês ÷ ${dim} dias` : 'cobradas neste mês' },
-      { id: 'subs', name: 'Assinaturas', v: r2(subM / div), color: '#c084fc', hint: day ? `${fmt(subM)} no mês ÷ ${dim} dias` : 'cobradas neste mês' },
-      ...catList.map(([c, v]) => {
-        if (c.startsWith('bank:')) { const b = bankById(c.slice(5)); return { id: c, name: bankBrickName(b), v, color: b ? acctColor(b) : '#8a90a2', hint: day ? 'gasto hoje nessa conta' : 'gasto neste mês nessa conta' }; }
-        return { id: c, name: c === '__rest' ? 'Outros consumos' : CAT[c]?.name || 'Outros', v, color: c === '__rest' ? '#8a90a2' : CAT[c]?.color || '#8a90a2', hint: day ? 'gasto hoje' : 'gasto neste mês', rest: c === '__rest' ? catList.slice(5).map(x => x[0]) : null };
-      }),
-    ].filter(x => x.v > 0);
-    const rest = Object.keys(cons).filter(c => !catList.slice(0, 5).some(x => x[0] === c));
-    bricks.forEach(b => { if (b.id === '__rest') b.rest = rest; });
-    return { have: r2(have / div), used: r2(bricks.reduce((a, x) => a + x.v, 0)), bricks, day, dim, hasIncome: srcs.length > 0 };
+    for (const c of cards) {
+      const o = cardOpen(c.id), v = r2(o.txs.filter(t => isCons(t)).reduce((a, t) => a - t.amount, 0));
+      if (v) { cons[`bank:${c.id}`] = v; hints[`bank:${c.id}`] = `fatura aberta desde ${shortDate(o.from)}`; }
+      const last = (cardCfg(c.id).paid || []).at(-1); if (last && last.at.slice(0, 7) === month) paidInfo.push({ id: c.id, name: `Fatura ${c.name}`, total: last.total, at: last.at });
+    }
+    let list = Object.entries(cons).sort((x, y) => y[1] - x[1]);
+    let rest = [];
+    if (list.length > 6) { rest = list.slice(5).map(x => x[0]); list = list.slice(0, 5).concat([['__rest', r2(list.slice(5).reduce((a, [, v]) => a + v, 0))]]); }
+    const bricks = list.map(([c, v]) => {
+      if (c.startsWith('bank:')) { const bb = bankById(c.slice(5)); return { id: c, name: bankBrickName(bb), v: r2(v), color: bb ? acctColor(bb) : '#8a90a2', hint: hints[c] || (day ? 'gasto hoje nessa conta' : 'gasto neste mês nessa conta') }; }
+      return { id: c, name: c === '__rest' ? 'Outros consumos' : CAT[c]?.name || 'Outros', v: r2(v), color: c === '__rest' ? '#8a90a2' : CAT[c]?.color || '#8a90a2', hint: day ? 'gasto hoje' : 'gasto neste mês', rest: c === '__rest' ? rest : null };
+    }).filter(x => x.v > 0);
+    const used = r2(bricks.reduce((a, x) => a + x.v, 0));
+    return { have, fixed, fixedV, free, used, bricks, day, dim, month, vr, hasIncome: srcs.length > 0, paidInfo };
+  }
+  function pillarHistory(scope) {
+    const out = [];
+    for (let i = 5; i >= 0; i--) {
+      const k = addMonths(todayStr().slice(0, 7), -i);
+      const P = pillarData(k, 'month', scope, 'cat');
+      if (!P.hasIncome && !P.used) continue;
+      out.push({ k, free: P.free, used: P.used, fixed: P.fixedV, have: P.have });
+    }
+    return out;
   }
   function renderPillar() {
     const el = $('#pillar-card');
     if (!showOpt('pillar')) { el.classList.add('hidden'); return; }
     const P = pillarData();
-    if (!P.hasIncome && !P.bricks.length) { el.classList.add('hidden'); return; }
+    if (!P.hasIncome && !P.bricks.length && !P.fixed.length) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
-    const max = Math.max(P.have, P.used, 1), H = 230, hpx = v => Math.max(v > 0 ? 6 : 0, Math.round(v / max * H));
-    const over = r2(P.used - P.have), pct = P.have ? Math.round(P.used / P.have * 100) : 0;
-    const sel = P.bricks.find(b => b.id === pillarSel);
-    const status = !P.hasIncome ? 'Cadastre sua renda em Renda para ver quanto ainda dá para gastar.'
-      : over > 0 ? `Passou <b class="neg">${fmt(over)}</b> do que você tem ${P.day ? 'por dia' : 'no mês'} (${pct}%).`
-      : pct >= 85 ? `Atenção: já usou <b>${pct}%</b>. Sobram <b>${fmt(-over)}</b>.`
-      : `Usou <b>${pct}%</b>. Ainda sobram <b class="pos">${fmt(-over)}</b> ${P.day ? 'hoje' : 'neste mês'}.`;
-    el.innerHTML = `<div class="card-head"><div><h3>Seu ${P.day ? 'dia' : 'mês'} em blocos</h3><p>Sem o VR. Toque num bloco para ver o valor.</p></div>
-        <div class="pl-segs"><div class="seg small pl-seg"><button type="button" data-pm="month" class="${P.day ? '' : 'active'}">Mês</button><button type="button" data-pm="day" class="${P.day ? 'active' : ''}">Dia</button></div>
-        <div class="seg small pl-seg"><button type="button" data-pg="cat" class="${pillarGroup === 'cat' ? 'active' : ''}">Categoria</button><button type="button" data-pg="bank" class="${pillarGroup === 'bank' ? 'active' : ''}">Conta</button></div></div></div>
+    const leftTot = Math.max(P.have, P.fixedV);
+    const max = Math.max(leftTot, P.fixedV + P.used, 1), H = 230, hpx = v => Math.max(v > 0 ? 6 : 0, Math.round(v / max * H));
+    const over = r2(P.used - P.free), pct = P.free ? Math.round(P.used / P.free * 100) : (P.used ? 999 : 0);
+    const all = P.fixed.concat(P.bricks);
+    const sel = all.find(b => b.id === pillarSel);
+    const per = P.day ? 'hoje' : 'neste mês';
+    const status = !P.hasIncome ? `Cadastre ${P.vr ? 'o VR' : 'sua renda'} em Renda para ver quanto ainda dá para gastar.`
+      : over > 0 ? `Passou <b class="neg">${fmt(over)}</b> do que estava livre ${per}.`
+      : pct >= 85 ? `Atenção: já usou <b>${pct}%</b> do livre. Sobram <b>${fmt(-over)}</b>.`
+      : `Usou <b>${pct}%</b> do livre. Ainda sobram <b class="pos">${fmt(-over)}</b> ${per}.`;
+    const hist = pillarHistory(P.vr ? 'vr' : 'cash');
+    const hmax = Math.max(1, ...hist.map(h => Math.max(h.free, h.used)));
+    const trend = hist.length >= 2 ? (() => { const a = hist[hist.length - 2], z = hist[hist.length - 1]; const pa = a.free ? a.used / a.free : 0, pz = z.free ? z.used / z.free : 0; return pz < pa ? `<span class="pos">usando ${Math.round((pa - pz) * 100)} pontos a menos que no mês passado</span>` : pz > pa ? `<span class="neg">usando ${Math.round((pz - pa) * 100)} pontos a mais que no mês passado</span>` : 'igual ao mês passado'; })() : '';
+    el.innerHTML = `<div class="card-head"><div><h3>Seu ${P.day ? 'dia' : 'mês'} em blocos</h3><p>Toque num bloco para ver o valor.</p></div>
+        <div class="pl-segs">
+          <div class="seg small pl-seg"><button type="button" data-ps="cash" class="${P.vr ? '' : 'active'}">Dinheiro</button><button type="button" data-ps="vr" class="${P.vr ? 'active' : ''}">VR</button></div>
+          <div class="seg small pl-seg"><button type="button" data-pm="month" class="${P.day ? '' : 'active'}">Mês</button><button type="button" data-pm="day" class="${P.day ? 'active' : ''}">Dia</button></div>
+          ${P.vr ? '' : `<div class="seg small pl-seg"><button type="button" data-pg="cat" class="${pillarGroup === 'cat' ? 'active' : ''}">Categoria</button><button type="button" data-pg="bank" class="${pillarGroup === 'bank' ? 'active' : ''}">Conta</button></div>`}
+        </div></div>
       <div class="pillar-wrap" style="height:${H + 34}px">
-        <div class="pl-col"><div class="pl-stack" style="height:${H}px"><div class="pl-have ${pillarSel === 'have' ? 'on' : ''}" data-pb="have" style="height:${hpx(P.have)}px"><span>${fmt(P.have)}</span></div></div><small>Para gastar</small></div>
         <div class="pl-col"><div class="pl-stack" style="height:${H}px">
-            ${P.hasIncome ? `<div class="pl-limit" style="bottom:${hpx(P.have)}px"><span>limite</span></div>` : ''}
+            ${P.fixed.map(b => `<div class="pl-brick fixed ${pillarSel === b.id ? 'on' : ''}" data-pb="${b.id}" style="height:${hpx(b.v)}px;background:${b.color}">${hpx(b.v) >= 22 ? `<span>${esc(b.name)}</span>` : ''}</div>`).join('')}
+            ${P.free > 0 ? `<div class="pl-have ${pillarSel === 'have' ? 'on' : ''}" data-pb="have" style="height:${hpx(P.free)}px"><span>${fmt(P.free)}</span></div>` : ''}
+          </div><small>${P.vr ? 'VR' : 'Você tem'} ${fmt(P.have)}</small></div>
+        <div class="pl-col"><div class="pl-stack" style="height:${H}px">
+            ${P.hasIncome ? `<div class="pl-limit" style="bottom:${hpx(P.free)}px"><span>livre</span></div>` : ''}
             ${P.bricks.map(b => `<div class="pl-brick ${pillarSel === b.id ? 'on' : ''}" data-pb="${b.id}" style="height:${hpx(b.v)}px;background:${b.color}">${hpx(b.v) >= 22 ? `<span>${esc(b.name)}</span>` : ''}</div>`).join('') || '<div class="pl-empty">Nada gasto ainda</div>'}
-          </div><small>${fmt(P.used)} usados</small></div>
+          </div><small>Gastou ${fmt(P.used)}</small></div>
       </div>
-      <div class="pl-detail">${sel ? `<i style="background:${sel.color}"></i><span class="grow"><b>${esc(sel.name)}</b> · ${fmt(sel.v)} · ${P.have ? Math.round(sel.v / P.have * 100) + '% do que você tem' : ''}<small>${esc(sel.hint)}</small></span><button type="button" class="pl-only" data-only="${esc(sel.id)}">Ver só isso ›</button>` : pillarSel === 'have' ? `<i style="background:var(--in)"></i><span><b>Para gastar</b> · ${fmt(P.have)}<small>renda livre ${P.day ? `÷ ${P.dim} dias` : 'do mês'} (sem VR e sem o que vai para investir)</small></span>` : `<span>${status}</span>`}</div>
-      <div class="pl-legend">${P.bricks.map(b => `<button type="button" data-pb="${b.id}" class="${pillarSel === b.id ? 'on' : ''}"><i style="background:${b.color}"></i>${esc(b.name)} <b>${fmt(b.v)}</b></button>`).join('')}</div>`;
+      <div class="pl-detail">${sel ? `<i style="background:${sel.color}"></i><span class="grow"><b>${esc(sel.name)}</b> · ${fmt(sel.v)}${P.have ? ` · ${Math.round(sel.v / P.have * 100)}% do que você tem` : ''}<small>${esc(sel.hint)}</small></span><button type="button" class="pl-only" data-only="${esc(sel.id)}">Ver só isso ›</button>`
+        : pillarSel === 'have' ? `<i style="background:var(--in)"></i><span><b>Livre</b> · ${fmt(P.free)}<small>${fmt(P.have)} ${P.vr ? 'do VR' : 'de renda livre'}${P.fixedV ? ` − ${fmt(P.fixedV)} de parcelas e assinaturas` : ''}${P.day ? ` (÷ ${P.dim} dias)` : ''}</small></span>` : `<span>${status}</span>`}</div>
+      <div class="pl-legend">${all.map(b => `<button type="button" data-pb="${b.id}" class="${pillarSel === b.id ? 'on' : ''} ${P.fixed.includes(b) ? 'fx' : ''}"><i style="background:${b.color}"></i>${esc(b.name)} <b>${fmt(b.v)}</b></button>`).join('')}
+        ${P.paidInfo.map(x => `<button type="button" class="paid" data-only="bank:${x.id}"><i style="background:var(--in)"></i>✓ ${esc(x.name)} paga em ${shortDate(x.at)} <b>${fmt(x.total)}</b></button>`).join('')}</div>
+      ${hist.length > 1 ? `<details class="pl-hist"><summary>Histórico dos blocos <small>${trend}</small></summary>
+        ${hist.map(h => { const p = h.free ? Math.round(h.used / h.free * 100) : 0; return `<div class="ph-line"><span class="ph-m">${mShort(h.k)}</span><div class="ph-bars"><i class="ph-free" style="width:${Math.round(h.free / hmax * 100)}%"></i><i class="ph-used ${h.used > h.free ? 'over' : ''}" style="width:${Math.round(h.used / hmax * 100)}%"></i></div><span class="ph-p ${p > 100 ? 'neg' : p >= 85 ? 'warn' : 'pos'}">${p}%</span></div>`; }).join('')}
+        <p class="ph-leg"><i class="ph-free"></i> livre <i class="ph-used"></i> gastou · % = quanto do livre foi usado</p></details>` : ''}`;
     el.onclick = e => {
+      const sc = e.target.closest('[data-ps]'); if (sc) { pillarScope = sc.dataset.ps; pillarSel = null; renderPillar(); return; }
       const m = e.target.closest('[data-pm]'); if (m) { pillarMode = m.dataset.pm; pillarSel = null; renderPillar(); return; }
       const g = e.target.closest('[data-pg]'); if (g) { pillarGroup = g.dataset.pg; pillarSel = null; renderPillar(); return; }
       const o = e.target.closest('[data-only]'); if (o) {
-        const br = pillarData().bricks.find(x => x.id === o.dataset.only); if (!br) return;
-        openFocus(br.id === 'parc' ? { kind: 'parc' } : br.id === 'subs' ? { kind: 'subs' } : br.id.startsWith('bank:') ? { kind: 'bank', id: br.id.slice(5), onlyCons: true } : { kind: 'cat', id: br.id, cats: br.rest || [br.id] });
+        const id = o.dataset.only;
+        if (id.startsWith('bank:')) { openFocus({ kind: 'bank', id: id.slice(5), onlyCons: !P.vr }); return; }
+        const br = all.find(x => x.id === id); if (!br) return;
+        openFocus(br.id === 'parc' ? { kind: 'parc' } : br.id === 'subs' ? { kind: 'subs' } : { kind: 'cat', id: br.id, cats: br.rest || [br.id], vr: P.vr });
         return;
       }
       const b = e.target.closest('[data-pb]'); if (b) { pillarSel = pillarSel === b.dataset.pb ? null : b.dataset.pb; if (navigator.vibrate) navigator.vibrate(6); renderPillar(); }
@@ -2115,7 +2176,7 @@
       for (const t of src) {
         if (t.off || t.date.slice(0, 7) !== k) continue;
         if (f.kind === 'bank') { if ((t.bank || '') !== f.id) continue; if (f.onlyCons && !consumes(t)) continue; }
-        if (f.kind === 'cat') { if (t.virtual || !consumes(t) || !f.cats.includes(t.cat)) continue; }
+        if (f.kind === 'cat') { if (t.virtual || !(f.vr ? (t.amount < 0 && !isNeutral(t) && isVRtx(t)) : consumes(t)) || !f.cats.includes(t.cat)) continue; }
         rows.push({ ...t, open: () => t.parc ? openParc(parcs().find(p => p.id === t.parc)) : t.sub ? openSub(subs().find(x => x.id === t.sub)) : openTxInfo(t.id) });
       }
     }
@@ -2133,7 +2194,7 @@
     const b = f.kind === 'bank' ? bankById(f.id) : null;
     $('#focus-title').textContent = f.kind === 'parc' ? 'Parcelas' : f.kind === 'subs' ? 'Assinaturas' : f.kind === 'bank' ? bankBrickName(b) : f.cats.length > 1 ? 'Outros consumos' : CAT[f.id]?.name || 'Categoria';
     $('#focus-icon').innerHTML = f.kind === 'bank' ? (b ? mono(b, 'big') : '') : tile(f.kind === 'parc' ? 'compras' : f.kind === 'subs' ? 'assinaturas' : f.cats.length > 1 ? 'outros' : f.id, 'big');
-    $('#focus-sub').textContent = f.kind === 'bank' ? (f.onlyCons ? 'só o consumo (sem parcelas, assinaturas e VR)' : `${TYPES[b?.type]?.name || ''} · só esta ${b?.type === 'credito' ? 'fatura' : 'conta'}`) : f.kind === 'cat' ? 'só esta categoria, sem VR' : 'só o que cai neste mês';
+    $('#focus-sub').textContent = f.kind === 'bank' ? (f.onlyCons ? 'só o consumo (sem parcelas, assinaturas e VR)' : `${TYPES[b?.type]?.name || ''} · só esta ${b?.type === 'credito' ? 'fatura' : 'conta'}`) : f.kind === 'cat' ? (f.vr ? 'só esta categoria, no VR' : 'só esta categoria, sem VR') : 'só o que cai neste mês';
     $('#focus-month').textContent = mLong(f.month);
     let rows = focusRows(f);
     // divisão: por categoria (numa conta) ou por conta (numa categoria)
@@ -2148,8 +2209,56 @@
     const list = rows.slice(0, 300);
     $('#focus-list').innerHTML = list.length ? list.map((r, i) => { const bb = bankById(r.bank); return `<button type="button" class="tx focus-row ${r.fut ? 'fut' : ''}" data-fi="${i}">${tile(r.cat)}<div class="t"><div class="d">${esc(r.desc)}</div><div class="m">${shortDate(r.date)}${r.time ? ' · ' + r.time : ''} · ${esc(CAT[r.cat]?.name || '')}${f.kind !== 'bank' && bb ? ' · ' + esc(bankBrickName(bb)) : ''}${r.fut ? ' · a vencer' : ''}</div></div><div class="a ${r.amount > 0 ? 'in' : 'out'}">${r.amount > 0 ? '+' : '−'} ${fmt(Math.abs(r.amount))}</div></button>`; }).join('') : `<p class="muted-note">Nada em ${mLong(f.month).toLowerCase()}.</p>`;
     $('#focus-list').onclick = e => { const el = e.target.closest('[data-fi]'); if (el) list[+el.dataset.fi]?.open?.(); };
+    renderCycle();
     renderRecon();
   }
+  // ----- fatura do cartão: aberta, paga, histórico -----
+  function renderCycle() {
+    const el = $('#focus-cycle'), f = focus;
+    const b = f && f.kind === 'bank' ? bankById(f.id) : null;
+    if (!b || b.type !== 'credito') { el.innerHTML = ''; return; }
+    const o = cardOpen(b.id), c = cardCfg(b.id), paid = (c.paid || []).slice().reverse();
+    const lc = lastClosing(b.id);
+    el.innerHTML = `<div class="cycle">
+      <div class="cy-top"><div class="grow"><small>Fatura aberta desde ${shortDate(o.from)}</small><b>${fmt(o.total)}</b><em>${o.txs.length} compra${o.txs.length === 1 ? '' : 's'}${c.closeDay ? ` · fecha todo dia ${c.closeDay}` : ''}</em></div>
+        <button type="button" class="cta small" data-cy="paid">✓ Fatura paga</button></div>
+      <div class="cy-bricks">${o.txs.length ? (() => { const by = {}; for (const t of o.txs) by[t.cat] = (by[t.cat] || 0) - t.amount; return Object.entries(by).sort((x, y) => y[1] - x[1]).map(([k, v]) => `<i title="${esc(CAT[k]?.name || '')}" style="flex:${Math.max(1, v)};background:${CAT[k]?.color || '#8a90a2'}"></i>`).join(''); })() : '<span>Fatura zerada: nenhuma compra nova ainda</span>'}</div>
+      <div class="cy-links"><button type="button" class="link" data-cy="close">${c.closeDay ? `Fecha dia ${c.closeDay} · mudar` : 'Informar dia de fechamento'}</button>${paid.length ? `<button type="button" class="link" data-cy="undo">Desfazer último pagamento</button>` : ''}</div>
+      ${paid.length ? `<details class="cy-hist"><summary>Faturas pagas <b>${paid.length}</b></summary>${paid.map((x, i) => { const prev = paid[i + 1]; const delta = prev ? r2(x.total - prev.total) : null; return `<div class="cy-row"><span>${shortDate(x.from)} a ${shortDate(x.to)}<small>paga em ${shortDate(x.at)}</small></span><b>${fmt(x.total)}${delta != null ? `<small class="${delta > 0 ? 'neg' : 'pos'}">${delta > 0 ? '▲' : '▼'} ${fmt(Math.abs(delta))}</small>` : ''}</b></div>`; }).join('')}</details>` : ''}
+    </div>`;
+  }
+  async function cycleAction(act) {
+    const b = bankById(focus?.id); if (!b) return;
+    db.cards ||= {}; db.cards[b.id] ||= { paid: [] }; const c = db.cards[b.id]; c.paid ||= [];
+    if (act === 'close') {
+      const v = await openDlg({ title: 'Dia de fechamento', text: `Em que dia a fatura do ${b.name} fecha? Depois desse dia, as compras entram na fatura seguinte. Deixe vazio para não usar.`, icon: 'card', ok: 'Salvar', input: { value: c.closeDay ? String(c.closeDay) : '', placeholder: 'ex.: 3', mode: 'numeric', allowEmpty: true } });
+      if (v === null || v === true) return; const n = parseInt(v, 10);
+      if (n >= 1 && n <= 31) c.closeDay = n; else delete c.closeDay;
+      save(); render(); renderFocus(); return;
+    }
+    if (act === 'undo') {
+      const last = c.paid.pop(); save(); render(); renderFocus(); toast(last ? `Pagamento de ${shortDate(last.at)} desfeito: a fatura voltou a ficar aberta` : 'Nada para desfazer'); return;
+    }
+    // fatura paga: até quando ela vai? a partir de quando começa a nova?
+    const today = todayStr(), from = cycleStart(b.id), lc = lastClosing(b.id);
+    const opts = [
+      { id: 'today', label: `Até hoje: a nova começa amanhã` },
+      { id: 'month', label: `Até o fim do mês passado: a nova começa no dia 1` },
+      ...(lc && lc >= from ? [{ id: 'close', label: `Até o fechamento (${shortDate(lc)})` }] : []),
+      { id: 'pick', label: 'Escolher a data em que a fatura fechou' },
+    ];
+    const ch = await pickChoice(`Fatura ${b.name} paga: ela ia até quando?`, opts, null);
+    if (!ch) return;
+    let to = ch === 'today' ? today : ch === 'month' ? addDays(today.slice(0, 8) + '01', -1) : ch === 'close' ? lc : await pickDate(today, { title: 'A fatura fechou em' });
+    if (!to) return;
+    if (to < addDays(from, -1)) to = addDays(from, -1);
+    const total = r2(db.txs.concat(virtualParcels(), virtualSubs()).filter(t => !t.off && t.bank === b.id && t.amount < 0 && !isNeutral(t) && t.date >= from && t.date <= to).reduce((a, t) => a - t.amount, 0));
+    c.paid.push({ at: today, from, to, total });
+    save(); render(); renderFocus();
+    toast(`Fatura de ${fmt(total)} marcada como paga. A nova começa em ${shortDate(addDays(to, 1))}`);
+  }
+  $('#focus-cycle').addEventListener('click', e => { const b = e.target.closest('[data-cy]'); if (b) cycleAction(b.dataset.cy); });
+
   // ----- conferir com o banco: o que está no app × o que o banco mostra -----
   const reconOf = (bankId, k) => db.recon?.[bankId]?.[k] || null;
   function appValueFor(b, k) {
@@ -2163,13 +2272,23 @@
   function reconDiff(b, k, items) {
     const isCard = b.type === 'credito';
     const app = db.txs.concat(virtualParcels(), virtualSubs()).filter(t => !t.off && t.bank === b.id && t.date.slice(0, 7) === k && (isCard ? t.amount < 0 && !isNeutral(t) : true));
-    const used = new Set(), onlyBank = [];
+    const used = new Set(), onlyBank = [], ok = [], diff = [];
+    const near = (t, it, days) => Math.sign(t.amount) === Math.sign(it.amount) && Math.abs(pd(t.date) - pd(it.date)) <= days * 86400000;
+    // 1) certo: mesmo valor, até 3 dias de diferença
     for (const it of items) {
-      const j = app.findIndex((t, i) => !used.has(i) && Math.abs(Math.abs(t.amount) - Math.abs(it.amount)) < 0.005 && Math.sign(t.amount) === Math.sign(it.amount) && Math.abs(pd(t.date) - pd(it.date)) <= 3 * 86400000);
-      if (j >= 0) used.add(j); else onlyBank.push(it);
+      const j = app.findIndex((t, i) => !used.has(i) && near(t, it, 3) && Math.abs(Math.abs(t.amount) - Math.abs(it.amount)) < 0.005);
+      if (j >= 0) { used.add(j); ok.push({ bank: it, app: app[j] }); } else onlyBank.push(it);
     }
-    return { onlyBank, onlyApp: app.filter((_, i) => !used.has(i)) };
+    // 2) confuso: parece o mesmo gasto, mas com valor diferente (mesmo nome, ou valor até 15% diferente no mesmo dia)
+    const word = d => norm(merchant(d)).split(' ')[0];
+    const stillBank = [];
+    for (const it of onlyBank) {
+      const j = app.findIndex((t, i) => !used.has(i) && near(t, it, 3) && (word(t.desc) === word(it.desc) || (Math.abs(Math.abs(t.amount) - Math.abs(it.amount)) / Math.abs(it.amount) <= 0.15 && near(t, it, 1))));
+      if (j >= 0) { used.add(j); diff.push({ bank: it, app: app[j] }); } else stillBank.push(it);
+    }
+    return { ok, diff, onlyBank: stillBank, onlyApp: app.filter((_, i) => !used.has(i)) };
   }
+  let reconSel = null;
   function renderRecon() {
     const f = focus, el = $('#focus-recon');
     if (!f || f.kind !== 'bank') { el.innerHTML = ''; return; }
@@ -2189,6 +2308,7 @@
         ${!ok && v > lower ? `<div class="rc-diff ${diff > 0 ? 'more' : 'less'}" style="height:${Math.max(24, h(v - lower))}px"><span>+${fmt(Math.abs(diff))}</span></div>` : ''}
       </div><b>${fmt(v)}</b><small>${label}</small></div>`;
     const d = r.items ? reconDiff(b, k, r.items) : null;
+    if (d) return renderReconItems(b, k, r, d, appV, bankV);
     const listHtml = (arr, title, cls) => arr.length ? `<details class="rc-list ${cls}"><summary>${title} <b>${arr.length}</b> · ${fmt(arr.reduce((a, t) => a + Math.abs(t.amount), 0))}</summary>${arr.slice(0, 60).map(t => `<div class="rc-it"><span>${shortDate(t.date)} · ${esc(t.desc)}</span><b>${t.amount > 0 ? '+' : '−'} ${fmt(Math.abs(t.amount))}</b></div>`).join('')}</details>` : '';
     el.innerHTML = `<div class="recon">
       <div class="rc-head"><b>Conferência com o banco</b><small>${r.file ? `fatura anexada: ${esc(r.file)}` : 'valor digitado por você'} · ${fmtWhen(r.at)}</small></div>
@@ -2200,6 +2320,40 @@
       ${d && d.onlyBank.length ? `<button type="button" class="cta small" data-rc="add">Lançar no app os ${d.onlyBank.length} que faltam</button>` : ''}
       <div class="recon-btns"><button type="button" class="ghost small" data-rc="type">Mudar valor</button><button type="button" class="ghost small" data-rc="file">Anexar ${isCard ? 'fatura' : 'extrato'}</button><button type="button" class="ghost small danger" data-rc="del">Apagar</button></div>
     </div>`;
+  }
+  // fatura anexada: cada compra vira um tijolinho de acordo com a situação
+  function renderReconItems(b, k, r, d, appV, bankV) {
+    const isCard = b.type === 'credito', A = x => Math.abs(x.amount);
+    const groups = [
+      { id: 'ok', name: 'Declarado certo', color: '#5ee49a', bank: r2(d.ok.reduce((a, x) => a + A(x.bank), 0)), app: r2(d.ok.reduce((a, x) => a + A(x.app), 0)), n: d.ok.length },
+      { id: 'diff', name: 'Valor diferente', color: '#ffd166', bank: r2(d.diff.reduce((a, x) => a + A(x.bank), 0)), app: r2(d.diff.reduce((a, x) => a + A(x.app), 0)), n: d.diff.length },
+      { id: 'miss', name: 'Faltou declarar', color: '#ff7a6b', bank: r2(d.onlyBank.reduce((a, x) => a + A(x), 0)), app: 0, n: d.onlyBank.length },
+      { id: 'extra', name: 'Declarado a mais', color: '#b794ff', bank: 0, app: r2(d.onlyApp.reduce((a, x) => a + A(x), 0)), n: d.onlyApp.length },
+    ];
+    const tb = r2(groups.reduce((a, g) => a + g.bank, 0)), ta = r2(groups.reduce((a, g) => a + g.app, 0));
+    const max = Math.max(tb, ta, 1), H = 170, h = v => v > 0 ? Math.max(14, Math.round(v / max * H)) : 0;
+    const stack = side => groups.filter(g => g[side] > 0).map(g => `<div class="rc-brick ${reconSel === g.id ? 'on' : ''}" data-rs="${g.id}" style="height:${h(g[side])}px;background:${g.color}">${h(g[side]) >= 20 ? `<span>${fmt(g[side])}</span>` : ''}</div>`).join('');
+    const sel = groups.find(g => g.id === reconSel);
+    const row = (t, extra = '') => `<div class="rc-it"><span>${shortDate(t.date)} · ${esc(t.desc)}</span><b>${t.amount > 0 ? '+' : '−'} ${fmt(Math.abs(t.amount))}</b>${extra}</div>`;
+    let listHtml = '';
+    if (sel?.id === 'ok') listHtml = d.ok.map(x => row(x.app)).join('');
+    if (sel?.id === 'diff') listHtml = d.diff.map((x, i) => `<div class="rc-pair"><div><small>No banco</small>${row(x.bank)}</div><div><small>No app</small>${row(x.app)}</div><button type="button" class="ghost small" data-rfix="${i}">Usar o valor do banco (${fmt(Math.abs(x.bank.amount))})</button></div>`).join('');
+    if (sel?.id === 'miss') listHtml = d.onlyBank.map(x => row(x)).join('') + (d.onlyBank.length ? `<button type="button" class="cta small" data-rc="add">Lançar no app os ${d.onlyBank.length} que faltam</button>` : '');
+    if (sel?.id === 'extra') listHtml = d.onlyApp.map((x, i) => `<div class="rc-it tap" data-rx="${i}"><span>${shortDate(x.date)} · ${esc(x.desc)}</span><b>− ${fmt(Math.abs(x.amount))}</b></div>`).join('') + (d.onlyApp.length ? `<small class="rc-tip">Toque num item para corrigir ou desligar (pode ser algo que ainda vai entrar na próxima fatura).</small>` : '');
+    const diffV = r2(bankV - appV), okAll = Math.abs(diffV) < 0.01 && !d.diff.length && !d.onlyBank.length && !d.onlyApp.length;
+    $('#focus-recon').innerHTML = `<div class="recon">
+      <div class="rc-head"><b>Fatura × o que você declarou</b><small>${esc(r.file)} · ${fmtWhen(r.at)} · toque num tijolinho</small></div>
+      <div class="rc-cols items">
+        <div class="rc-col"><div class="rc-stack" style="height:${H}px">${stack('bank')}</div><b>${fmt(tb)}</b><small>na fatura</small></div>
+        <div class="rc-col"><div class="rc-stack" style="height:${H}px">${stack('app')}</div><b>${fmt(ta)}</b><small>declarado no app</small></div>
+      </div>
+      <div class="rc-legend">${groups.map(g => `<button type="button" class="${reconSel === g.id ? 'on' : ''}" data-rs="${g.id}" ${g.n ? '' : 'disabled'}><i style="background:${g.color}"></i>${g.name} <b>${g.n}</b></button>`).join('')}</div>
+      <p class="rc-msg ${okAll ? 'ok' : diffV > 0 ? 'more' : 'less'}">${okAll ? 'Tudo bateu: cada compra da fatura está declarada certinho.'
+        : `${d.onlyBank.length ? `<b>${d.onlyBank.length}</b> compra${d.onlyBank.length > 1 ? 's' : ''} da fatura não ${d.onlyBank.length > 1 ? 'foram declaradas' : 'foi declarada'}. ` : ''}${d.diff.length ? `<b>${d.diff.length}</b> com valor diferente. ` : ''}${d.onlyApp.length ? `<b>${d.onlyApp.length}</b> no app que não ${d.onlyApp.length > 1 ? 'estão' : 'está'} na fatura. ` : ''}Diferença total: ${fmt(Math.abs(diffV))} ${diffV > 0 ? 'a mais no banco' : diffV < 0 ? 'a mais no app' : ''}.`}</p>
+      ${sel ? `<div class="rc-sel"><div class="rc-sel-h"><i style="background:${sel.color}"></i><b>${sel.name}</b> <small>${sel.n} item${sel.n === 1 ? '' : 's'}</small></div>${listHtml || '<small>Nada aqui.</small>'}</div>` : ''}
+      <div class="recon-btns"><button type="button" class="ghost small" data-rc="export">Exportar conferência</button><button type="button" class="ghost small" data-rc="file">Anexar outra ${isCard ? 'fatura' : 'extrato'}</button><button type="button" class="ghost small" data-rc="type">Digitar valor</button><button type="button" class="ghost small danger" data-rc="del">Apagar</button></div>
+    </div>`;
+    $('#focus-recon').onclick2 = { d };
   }
   async function reconAction(act) {
     const b = bankById(focus?.id); if (!b) return;
@@ -2214,6 +2368,17 @@
       save(); renderFocus(); return;
     }
     if (act === 'del') { delete db.recon[b.id][k]; save(); renderFocus(); toast('Conferência apagada'); return; }
+    if (act === 'export') {
+      const r = reconOf(b.id, k); if (!r?.items) return;
+      const d = reconDiff(b, k, r.items), money = v => v == null ? '' : (Math.round(v * 100) / 100).toFixed(2).replace('.', ',');
+      const rows = [['Situação', 'Data', 'Descrição no banco', 'Valor no banco', 'Descrição no app', 'Valor no app']];
+      d.ok.forEach(x => rows.push(['Declarado certo', shortDate(x.bank.date), x.bank.desc, money(x.bank.amount), x.app.desc, money(x.app.amount)]));
+      d.diff.forEach(x => rows.push(['Valor diferente', shortDate(x.bank.date), x.bank.desc, money(x.bank.amount), x.app.desc, money(x.app.amount)]));
+      d.onlyBank.forEach(x => rows.push(['Faltou declarar', shortDate(x.date), x.desc, money(x.amount), '', '']));
+      d.onlyApp.forEach(x => rows.push(['Declarado a mais', shortDate(x.date), '', '', x.desc, money(x.amount)]));
+      download(`conferencia-${norm(b.name).replace(/[^a-z0-9]+/g, '-')}-${k}.csv`, '\uFEFF' + rows.map(r0 => r0.map(c => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\n'), 'text/csv');
+      return;
+    }
     if (act === 'file') { $('#recon-file').click(); return; }
     if (act === 'add') {
       const r = reconOf(b.id, k); if (!r?.items) return;
@@ -2222,7 +2387,13 @@
       save(); render(); renderFocus(); toast(`${onlyBank.length} lançamento${onlyBank.length > 1 ? 's' : ''} incluído${onlyBank.length > 1 ? 's' : ''} no app`);
     }
   }
-  $('#focus-recon').addEventListener('click', e => { const b = e.target.closest('[data-rc]'); if (b) reconAction(b.dataset.rc); });
+  $('#focus-recon').addEventListener('click', e => {
+    const s0 = e.target.closest('[data-rs]'); if (s0) { reconSel = reconSel === s0.dataset.rs ? null : s0.dataset.rs; renderRecon(); return; }
+    const d = $('#focus-recon').onclick2?.d;
+    const fx = e.target.closest('[data-rfix]'); if (fx && d) { const p = d.diff[+fx.dataset.rfix]; const t = db.txs.find(x => x.id === p.app.id); if (t) { t.amount = p.bank.amount; save(); render(); renderFocus(); toast('Valor corrigido para o do banco'); } else toast('Esse item é automático: ajuste na parcela ou na assinatura'); return; }
+    const rx = e.target.closest('[data-rx]'); if (rx && d) { const t = d.onlyApp[+rx.dataset.rx]; if (t.parc) openParc(parcs().find(p => p.id === t.parc)); else if (t.sub) openSub(subs().find(x => x.id === t.sub)); else openTxInfo(t.id); return; }
+    const b = e.target.closest('[data-rc]'); if (b) reconAction(b.dataset.rc);
+  });
   $('#recon-file').addEventListener('change', async e => {
     const f = e.target.files[0]; e.target.value = ''; const b = bankById(focus?.id); if (!f || !b) return;
     const isCard = b.type === 'credito', k = focus.month;
