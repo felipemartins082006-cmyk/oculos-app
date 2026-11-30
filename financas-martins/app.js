@@ -1613,7 +1613,7 @@
     save(); $('#method-new-name').value = ''; renderMethods(); toast(`“${name}” adicionada às formas de pagamento`);
   });
   const SHOW_OPTS = [
-    ['thermo', 'Termômetro das finanças no Início', 'Dinheiro, VR e geral: se você está indo bem ou gastando demais'],
+    ['thermo', '“Como estão suas finanças” no Início', 'Dinheiro, VR e geral: uma frase dizendo se está indo bem e em quantos dias chega ao zero'],
     ['pillar', 'Blocos do mês no Início', 'Pilastra com o que você tem × parcelas, assinaturas e consumo'],
     ['wealth', 'Gráfico “Saldo em conta no tempo”', 'A linha de subida e descida do saldo no Início'],
     ['pat', 'Aba Patrimônio nos investimentos', 'O crescimento do patrimônio dia a dia com os proventos'],
@@ -2155,7 +2155,11 @@
     // já passou do livre do mês inteiro: no máximo "Muito gasto"; passou mais de 30%: crítico
     if (free > 0 && used > free) score = Math.min(score, used > free * 1.3 ? 18 : 35);
     const left = r2(free - used), daysLeft = dim - day + 1, perDay = r2(left / daysLeft);
-    return { scope, score, level: levelOf(score), free, used, expected, pace, bal, balDays, prevPace, trendAdj, perDay, normalDay: r2(free / dim), daysLeft, boxes: P.vr ? [] : boxesSummary() };
+    // dias até o zero: o saldo do dia anda (o que entra por dia − o que você gasta por dia, em média)
+    const inDay = free / dim, spendDay = used / day, net = inDay - spendDay;
+    const zero = bal < 0 ? (net > 0.01 ? { kind: 'back', days: Math.ceil(-bal / net) } : { kind: 'never' })
+      : (net < -0.01 ? { kind: 'hit', days: Math.floor(bal / -net) } : { kind: 'safe' });
+    return { scope, score, level: levelOf(score), free, used, expected, pace, bal, balDays, prevPace, trendAdj, perDay, normalDay: r2(free / dim), daysLeft, zero, spendDay: r2(spendDay), inDay: r2(inDay), boxes: P.vr ? [] : boxesSummary() };
   }
   function boxesSummary() {
     const out = [];
@@ -2171,44 +2175,57 @@
     return out;
   }
   let thermoSel = null;
+  // cor da frase: do vermelho ao verde pela nota; no vermelho, a saturação aumenta conforme piora
+  // cada frase tem o seu tom; nos tons de vermelho, a saturação sobe conforme a nota cai
+  function moodColor(score) {
+    const lv = [[85, 145, 55], [70, 95, 55], [55, 46, 78], [40, 26, 85], [25, 8, 82], [0, 0, 90]].find(x => score >= x[0]);
+    const extra = score < 55 ? Math.round((lv[0] + 15 - score) * 0.4) : 0;
+    return `hsl(${lv[1]} ${Math.min(100, lv[2] + extra)}% ${score < 25 ? 57 : 61}%)`;
+  }
+  const PHRASES = [
+    { min: 85, text: 'Indo muito bem' }, { min: 70, text: 'Bem' }, { min: 55, text: 'Atenção' },
+    { min: 40, text: 'Gastando muito' }, { min: 25, text: 'Muito gasto' }, { min: 0, text: 'Crítico' },
+  ];
+  const phraseOf = sc => PHRASES.find(p => sc >= p.min).text;
+  function zeroText(t) {
+    const z = t.zero; if (!z) return '';
+    if (z.kind === 'back') return z.days <= t.daysLeft ? `Volta ao zero em ${z.days} dia${z.days === 1 ? '' : 's'} nesse ritmo` : `Volta ao zero em ${z.days} dias, depois do fim do mês`;
+    if (z.kind === 'never') return 'Nesse ritmo, não volta ao zero';
+    if (z.kind === 'hit') return z.days <= 0 ? 'Chega no zero hoje nesse ritmo' : z.days >= t.daysLeft ? 'Nesse ritmo, o saldo dura o mês todo' : `Nesse ritmo, zera em ${z.days} dia${z.days === 1 ? '' : 's'}`;
+    return 'Nesse ritmo, sobra dinheiro no fim do mês';
+  }
   function renderThermo() {
     const el = $('#thermo-card');
     if (!showOpt('thermo')) { el.classList.add('hidden'); return; }
     const cash = thermoData('cash'), vr = thermoData('vr');
     if (!cash && !vr) { el.classList.add('hidden'); return; }
-    // geral: média pesada pelo tamanho de cada um
     const parts = [cash, vr].filter(Boolean), wsum = parts.reduce((a, t) => a + Math.max(1, t.free), 0);
     const gScore = Math.round(parts.reduce((a, t) => a + t.score * Math.max(1, t.free), 0) / wsum);
-    const all = { scope: 'all', score: gScore, level: levelOf(gScore), free: r2(parts.reduce((a, t) => a + t.free, 0)), used: r2(parts.reduce((a, t) => a + t.used, 0)), perDay: r2(parts.reduce((a, t) => a + t.perDay, 0)), bal: r2(parts.reduce((a, t) => a + t.bal, 0)) };
-    const list = [cash && { ...cash, title: 'Dinheiro' }, vr && { ...vr, title: 'VR' }, { ...all, title: 'Geral' }].filter(Boolean);
-    const worst = list.reduce((a, t) => t.score < a.score ? t : a, list[0]);
+    const gBal = r2(parts.reduce((a, t) => a + t.bal, 0)), gNet = parts.reduce((a, t) => a + (t.inDay - t.spendDay), 0), dl = parts[0].daysLeft;
+    const gZero = gBal < 0 ? (gNet > 0.01 ? { kind: 'back', days: Math.ceil(-gBal / gNet) } : { kind: 'never' }) : (gNet < -0.01 ? { kind: 'hit', days: Math.floor(gBal / -gNet) } : { kind: 'safe' });
+    const all = { scope: 'all', score: gScore, free: r2(parts.reduce((a, t) => a + t.free, 0)), used: r2(parts.reduce((a, t) => a + t.used, 0)), perDay: r2(parts.reduce((a, t) => a + t.perDay, 0)), bal: gBal, zero: gZero, daysLeft: dl };
+    const list = [cash && { ...cash, title: 'Dinheiro' }, vr && { ...vr, title: 'VR' }, parts.length > 1 ? { ...all, title: 'Geral' } : null].filter(Boolean);
     el.classList.remove('hidden');
-    el.style.setProperty('--alarm', worst.score < 40 ? String(Math.min(1, (40 - worst.score) / 40)) : '0');
-    el.classList.toggle('alarm', worst.score < 25);
-    const tube = t => {
-      const lv = t.level, pct = Math.max(4, t.score);
-      return `<button type="button" class="th ${thermoSel === t.scope ? 'on' : ''} ${t.score < 25 ? 'crit' : ''}" data-th="${t.scope}" style="--c:${lv.color};--g:${lv.glow}">
-        <div class="th-tube"><div class="th-scale">${[100, 75, 50, 25].map(v => `<i style="bottom:${v}%"></i>`).join('')}</div><div class="th-fill" style="height:${pct}%"></div></div>
-        <div class="th-bulb"><b>${t.score}</b></div>
-        <span class="th-t">${t.title}</span><span class="th-l">${lv.short}</span></button>`;
+    const row = t => {
+      const col = moodColor(t.score), open = thermoSel === t.scope;
+      const det = !open ? '' : t.scope === 'all'
+        ? `<div class="md-det"><div><span>Gasto no mês</span><b>${fmt(t.used)} de ${fmt(t.free)} livres</b></div><div><span>Saldo do dia somado</span><b class="${t.bal < 0 ? 'neg' : ''}">${t.bal < 0 ? '−' : ''}${fmt(Math.abs(t.bal))}</b></div><p>Para fechar o mês no azul: até <b>${fmt(Math.max(0, t.perDay))}/dia</b> somando dinheiro e VR.</p></div>`
+        : `<div class="md-det">
+            <div><span>Ritmo</span><b>${fmt(t.used)} gastos · esperado até hoje ${fmt(t.expected)}</b></div>
+            <div><span>Saldo do dia</span><b class="${t.bal < 0 ? 'neg' : ''}">${t.bal < 0 ? '−' : ''}${fmt(Math.abs(t.bal))}</b></div>
+            <div><span>Entra × sai por dia</span><b>${fmt(t.inDay)} × ${fmt(t.spendDay)}</b></div>
+            <div><span>Comparado ao mês passado</span><b>${t.prevPace == null ? '—' : t.trendAdj > 0.5 ? 'melhor' : t.trendAdj < -0.5 ? 'pior' : 'igual'}</b></div>
+            <p>${t.perDay > 0 ? `Para fechar o mês no azul: até <b>${fmt(t.perDay)}/dia</b> nos ${t.daysLeft} dias que faltam.` : `O livre do mês acabou. O que gastar agora aumenta o negativo.`}</p></div>`;
+      return `<button type="button" class="md-row ${open ? 'open' : ''}" data-th="${t.scope}" style="--mc:${col}">
+        <span class="md-who">${t.title}</span>
+        <span class="md-main"><b class="md-phrase">${phraseOf(t.score)}</b><small class="md-zero">${zeroText(t)}</small></span>
+        <span class="md-score">${t.score}</span>${det}</button>`;
     };
-    const sel = list.find(t => t.scope === thermoSel);
-    const detail = sel ? (() => {
-      const t = sel, lv = t.level;
-      if (t.scope === 'all') return `<b style="color:${lv.color}">${lv.name}</b><small>Juntando dinheiro e VR: ${fmt(t.used)} gastos de ${fmt(t.free)} livres no mês. Saldo do dia somado: ${t.bal < 0 ? '−' : ''}${fmt(Math.abs(t.bal))}.</small><small>Para os dois voltarem ao verde: até <b>${fmt(Math.max(0, t.perDay))}/dia</b> somando dinheiro e VR.</small>`;
-      const exp = t.expected ? Math.round(t.used / t.expected * 100) : 0;
-      return `<b style="color:${lv.color}">${lv.name}</b><small>${lv.tip}</small>
-        <div class="th-crit"><span>Ritmo</span><b>${fmt(t.used)} de ${fmt(t.expected)} esperados até hoje (${exp}%)</b></div>
-        <div class="th-crit"><span>Saldo do dia</span><b class="${t.bal < 0 ? 'neg' : 'pos'}">${t.bal < 0 ? '−' : ''}${fmt(Math.abs(t.bal))}${t.bal < 0 ? ` · ${Math.abs(t.balDays).toFixed(1).replace('.', ',')} dias no vermelho` : ''}</b></div>
-        <div class="th-crit"><span>Velocidade</span><b class="${t.trendAdj > 0 ? 'pos' : t.trendAdj < 0 ? 'neg' : ''}">${t.prevPace == null ? 'sem mês anterior para comparar' : t.trendAdj > 0.5 ? 'melhor que no mês passado ▲' : t.trendAdj < -0.5 ? 'pior que no mês passado ▼' : 'igual ao mês passado'}</b></div>
-        <div class="th-goal ${t.perDay < t.normalDay * 0.5 ? 'hard' : ''}">${t.perDay > 0 ? `Para fechar o mês no azul: gaste até <b>${fmt(t.perDay)}/dia</b> nos ${t.daysLeft} dias que faltam (o normal seria ${fmt(t.normalDay)}/dia).` : `O livre do mês já acabou: passou ${fmt(-t.perDay * t.daysLeft)}. Só o essencial até virar o mês.`}</div>`;
-    })() : `<small>${worst.score >= 70 ? 'Tudo sob controle.' : `${worst.title}: ${worst.level.tip}`} Toque num termômetro para ver o porquê.</small>`;
     const boxes = cash?.boxes || [];
-    el.innerHTML = `<div class="card-head"><div><h3>Termômetro das finanças</h3><p>Ritmo de gasto, saldo do dia e se está melhorando</p></div></div>
-      <div class="th-row" style="grid-template-columns:repeat(${list.length}, 1fr)">${list.map(tube).join('')}</div>
-      <div class="th-detail">${detail}</div>
+    el.innerHTML = `<div class="card-head"><div><h3>Como estão suas finanças</h3><p>Toque para ver o porquê</p></div></div>
+      <div class="md-list">${list.map(row).join('')}</div>
       ${boxes.length ? `<div class="th-boxes"><span class="fs-lbl">Caixinhas do mês</span><div>${boxes.map(x => `<span class="th-box"><i style="background:${x.color}"></i>${esc(x.name)} <b>${fmt(x.v)}</b>${x.saved ? `<small>guardado: ${fmt(x.saved)}</small>` : ''}</span>`).join('')}</div></div>` : ''}`;
-    el.onclick = e => { const b = e.target.closest('[data-th]'); if (b) { thermoSel = thermoSel === b.dataset.th ? null : b.dataset.th; if (navigator.vibrate) navigator.vibrate(6); renderThermo(); } };
+    el.onclick = e => { const b = e.target.closest('[data-th]'); if (b) { thermoSel = thermoSel === b.dataset.th ? null : b.dataset.th; renderThermo(); } };
   }
   function renderPillar() {
     const el = $('#pillar-card');

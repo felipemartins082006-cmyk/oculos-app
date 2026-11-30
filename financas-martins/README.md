@@ -105,11 +105,12 @@ Diferenças em relação ao Android:
 - **Caixinhas** (Renda › salário ou outra renda): separe partes da renda para guardar (Viagem R$ 220, Reserva
   5%…), em R$ ou em %. Junto com a parte de investir, uma barra mostra a divisão e o que fica **livre** (e por dia).
   O que vai para caixinha sai do dia a dia.
-- **Termômetro das finanças** (Início): três termômetros — **Dinheiro**, **VR** e **Geral** — com nota de 0 a 100 e
-  seis níveis (Indo muito bem, Bem, Atenção, Gastando muito, Muito gasto, Crítico), do verde ao vermelho; no
-  crítico o vermelho pulsa e o cartão inteiro esquenta. Critérios: ritmo de gasto × o esperado até hoje, saldo do
-  dia (dias no vermelho) e velocidade em relação ao mesmo dia do mês passado. Tocar mostra o porquê e quanto dá
-  para gastar por dia até o fim do mês para voltar ao azul. Mostra também as caixinhas e quanto já foi guardado.
+- **Como estão suas finanças** (Início): uma frase para o **Dinheiro**, o **VR** e o **Geral** — Indo muito bem,
+  Bem, Atenção, Gastando muito, Muito gasto ou Crítico —, cada uma no seu tom (do verde ao vermelho; no vermelho
+  a saturação sobe conforme piora), e embaixo **em quantos dias chega ao zero** nesse ritmo ("volta ao zero em 6
+  dias", "zera em 12 dias", "o saldo dura o mês todo", "sobra dinheiro no fim do mês"). Critérios: ritmo de gasto
+  × o esperado até hoje, saldo do dia e comparação com o mesmo dia do mês passado. Tocar abre o porquê e quanto dá
+  para gastar por dia até o fim do mês. Mostra também as caixinhas e quanto já foi guardado.
 - **Blocos 4.1**: botão **Dinheiro / VR** (cada um com seus tijolinhos). No dinheiro, a pilastra "Você tem" já
   mostra as parcelas e assinaturas **cortadas** (tijolos listrados) e o que sobra **livre**; ao lado, o consumo,
   com a linha "livre". **Histórico dos blocos**: últimos meses com livre × gastou e se você está melhorando.
