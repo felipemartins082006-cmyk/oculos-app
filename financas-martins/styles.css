@@ -1257,3 +1257,14 @@ details.more .when { justify-content: flex-start; }
 .th-box i { width: 9px; height: 9px; border-radius: 3px; }
 .th-box b { color: var(--text); }
 .th-box small { color: var(--muted); font-weight: 600; }
+
+/* ---------- finanças em uma olhada (minimalista) ---------- */
+.thermo-card { padding: 12px !important; }
+.mood-pills { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+.mood-pill { display: grid; justify-items: start; gap: 1px; border: 1px solid var(--line); background: var(--bg-3); border-radius: 12px; padding: 8px 10px; color: var(--text); text-align: left; min-width: 0; }
+.mood-pill.on { border-color: var(--mc); }
+.mood-pill i { width: 8px; height: 8px; border-radius: 50%; background: var(--mc); box-shadow: 0 0 0 3px color-mix(in srgb, var(--mc) 22%, transparent); margin-bottom: 4px; }
+.mood-pill span { font-size: 11px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.mood-pill b { font-size: 14px; font-weight: 800; color: var(--mc); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.mood-msg { margin: 10px 2px 0; font-size: 13.5px; line-height: 1.4; color: var(--text-2); }
+.mood-msg b { color: var(--mc); }

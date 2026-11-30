@@ -2194,37 +2194,34 @@
     if (z.kind === 'hit') return z.days <= 0 ? 'Chega no zero hoje nesse ritmo' : z.days >= t.daysLeft ? 'Nesse ritmo, o saldo dura o mês todo' : `Nesse ritmo, zera em ${z.days} dia${z.days === 1 ? '' : 's'}`;
     return 'Nesse ritmo, sobra dinheiro no fim do mês';
   }
+  // versão minimalista: três etiquetas + uma frase dizendo onde está o problema
+  const SHORT = sc => sc >= 85 ? 'Muito bem' : sc >= 70 ? 'Bem' : sc >= 55 ? 'Atenção' : sc >= 40 ? 'Gastando muito' : sc >= 25 ? 'Muito gasto' : 'Crítico';
+  // o motivo mais direto do problema
+  function problemText(t) {
+    const lc = x => x.replace('Nesse ritmo, ', '').replace(/^./, c => c.toLowerCase());
+    if (t.bal < 0) return `${fmt(Math.abs(t.bal))} no negativo, ${lc(zeroText(t))}`;
+    if (t.used > t.free) return `já passou ${fmt(t.used - t.free)} do livre do mês`;
+    if (t.pace > 1.05) return `gastando ${Math.round((t.pace - 1) * 100)}% mais rápido que o normal`;
+    return lc(zeroText(t));
+  }
   function renderThermo() {
     const el = $('#thermo-card');
     if (!showOpt('thermo')) { el.classList.add('hidden'); return; }
     const cash = thermoData('cash'), vr = thermoData('vr');
     if (!cash && !vr) { el.classList.add('hidden'); return; }
-    const parts = [cash, vr].filter(Boolean), wsum = parts.reduce((a, t) => a + Math.max(1, t.free), 0);
+    const parts = [cash && { ...cash, title: 'Dinheiro' }, vr && { ...vr, title: 'VR' }].filter(Boolean);
+    const wsum = parts.reduce((a, t) => a + Math.max(1, t.free), 0);
     const gScore = Math.round(parts.reduce((a, t) => a + t.score * Math.max(1, t.free), 0) / wsum);
-    const gBal = r2(parts.reduce((a, t) => a + t.bal, 0)), gNet = parts.reduce((a, t) => a + (t.inDay - t.spendDay), 0), dl = parts[0].daysLeft;
-    const gZero = gBal < 0 ? (gNet > 0.01 ? { kind: 'back', days: Math.ceil(-gBal / gNet) } : { kind: 'never' }) : (gNet < -0.01 ? { kind: 'hit', days: Math.floor(gBal / -gNet) } : { kind: 'safe' });
-    const all = { scope: 'all', score: gScore, free: r2(parts.reduce((a, t) => a + t.free, 0)), used: r2(parts.reduce((a, t) => a + t.used, 0)), perDay: r2(parts.reduce((a, t) => a + t.perDay, 0)), bal: gBal, zero: gZero, daysLeft: dl };
-    const list = [cash && { ...cash, title: 'Dinheiro' }, vr && { ...vr, title: 'VR' }, parts.length > 1 ? { ...all, title: 'Geral' } : null].filter(Boolean);
+    const list = parts.length > 1 ? parts.concat([{ scope: 'all', title: 'Geral', score: gScore, perDay: r2(parts.reduce((a, t) => a + t.perDay, 0)) }]) : parts;
+    const worst = parts.reduce((a, t) => t.score < a.score ? t : a, parts[0]);
     el.classList.remove('hidden');
-    const row = t => {
-      const col = moodColor(t.score), open = thermoSel === t.scope;
-      const det = !open ? '' : t.scope === 'all'
-        ? `<div class="md-det"><div><span>Gasto no mês</span><b>${fmt(t.used)} de ${fmt(t.free)} livres</b></div><div><span>Saldo do dia somado</span><b class="${t.bal < 0 ? 'neg' : ''}">${t.bal < 0 ? '−' : ''}${fmt(Math.abs(t.bal))}</b></div><p>Para fechar o mês no azul: até <b>${fmt(Math.max(0, t.perDay))}/dia</b> somando dinheiro e VR.</p></div>`
-        : `<div class="md-det">
-            <div><span>Ritmo</span><b>${fmt(t.used)} gastos · esperado até hoje ${fmt(t.expected)}</b></div>
-            <div><span>Saldo do dia</span><b class="${t.bal < 0 ? 'neg' : ''}">${t.bal < 0 ? '−' : ''}${fmt(Math.abs(t.bal))}</b></div>
-            <div><span>Entra × sai por dia</span><b>${fmt(t.inDay)} × ${fmt(t.spendDay)}</b></div>
-            <div><span>Comparado ao mês passado</span><b>${t.prevPace == null ? '—' : t.trendAdj > 0.5 ? 'melhor' : t.trendAdj < -0.5 ? 'pior' : 'igual'}</b></div>
-            <p>${t.perDay > 0 ? `Para fechar o mês no azul: até <b>${fmt(t.perDay)}/dia</b> nos ${t.daysLeft} dias que faltam.` : `O livre do mês acabou. O que gastar agora aumenta o negativo.`}</p></div>`;
-      return `<button type="button" class="md-row ${open ? 'open' : ''}" data-th="${t.scope}" style="--mc:${col}">
-        <span class="md-who">${t.title}</span>
-        <span class="md-main"><b class="md-phrase">${phraseOf(t.score)}</b><small class="md-zero">${zeroText(t)}</small></span>
-        <span class="md-score">${t.score}</span>${det}</button>`;
-    };
-    const boxes = cash?.boxes || [];
-    el.innerHTML = `<div class="card-head"><div><h3>Como estão suas finanças</h3><p>Toque para ver o porquê</p></div></div>
-      <div class="md-list">${list.map(row).join('')}</div>
-      ${boxes.length ? `<div class="th-boxes"><span class="fs-lbl">Caixinhas do mês</span><div>${boxes.map(x => `<span class="th-box"><i style="background:${x.color}"></i>${esc(x.name)} <b>${fmt(x.v)}</b>${x.saved ? `<small>guardado: ${fmt(x.saved)}</small>` : ''}</span>`).join('')}</div></div>` : ''}`;
+    const sel = list.find(t => t.scope === thermoSel);
+    const msg = sel
+      ? (sel.perDay > 0 ? `${sel.title}: dá para gastar até <b>${fmt(sel.perDay)}/dia</b> até o fim do mês.` : `${sel.title}: o livre do mês acabou. Só o essencial.`)
+      : worst.score >= 70 ? `Tudo certo: ${zeroText(worst).toLowerCase().replace('nesse ritmo, ', '')}.`
+      : `O problema está no <b>${worst.title}</b>: ${problemText(worst)}.`;
+    el.innerHTML = `<div class="mood-pills">${list.map(t => `<button type="button" class="mood-pill ${thermoSel === t.scope ? 'on' : ''}" data-th="${t.scope}" style="--mc:${moodColor(t.score)}"><i></i><span>${t.title}</span><b>${SHORT(t.score)}</b></button>`).join('')}</div>
+      <p class="mood-msg" style="--mc:${moodColor(sel ? sel.score : worst.score)}">${msg}</p>`;
     el.onclick = e => { const b = e.target.closest('[data-th]'); if (b) { thermoSel = thermoSel === b.dataset.th ? null : b.dataset.th; renderThermo(); } };
   }
   function renderPillar() {
