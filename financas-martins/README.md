@@ -12,8 +12,10 @@ Instalar (o Android pede para permitir "instalar apps desconhecidos" na primeira
 
 - Não usa internet: o app nem tem permissão de internet. Tudo fica no celular.
 - As bibliotecas de PDF, Excel e gráficos vão dentro do APK.
-- Os dados entram no backup do Google do próprio celular. Em Ajustes também dá para salvar um
-  backup manual (o Android pergunta onde guardar).
+- **O APK é sempre limpo**: leva só o código do app, nenhum dado. Os dados ficam no armazenamento do
+  app no celular de cada pessoa; quem instala do zero recebe o app vazio. Nada sai do celular sozinho
+  (backup do Google e transferência para celular novo estão desligados): os dados só saem pelo arquivo
+  de backup que você salva. Em Mais há "Apagar tudo deste celular" para voltar ao estado de recém-instalado.
 - Versões novas instalam por cima da anterior sem perder os dados (a chave de assinatura é fixa).
 
 ## Instalar no iPhone (iOS)

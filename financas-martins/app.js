@@ -1750,6 +1750,17 @@
     db = emptyDb(); save(); ui.bank = ''; slots = null; toast('Painel apagado'); go('panorama');
   });
 
+  // volta o app ao estado de recém-instalado (nada de dados pessoais fica no celular)
+  $('#wipe-all').addEventListener('click', async () => {
+    if (!(await ask({ title: 'Apagar tudo deste celular?', text: 'Todos os painéis, contas, lançamentos, parcelas, assinaturas, rendas, investimentos, aparência e preferências serão apagados, e o backup automático é desligado. O app fica como recém-instalado.\n\nOs arquivos de backup que você já salvou não são apagados. Não dá para desfazer.', ok: 'Apagar tudo', danger: true }))) return;
+    if (!(await ask({ title: 'Tem certeza?', text: 'Última confirmação: depois disso, só um arquivo de backup traz os dados de volta.', ok: 'Sim, apagar tudo', danger: true }))) return;
+    try { if (window.Android?.setAutoBackup) window.Android.setAutoBackup(false); } catch (e) { /* */ }
+    for (const s of spaces.list) { try { idbWall.del(s.id).catch(() => {}); } catch (e) { /* */ } delete wallCache[s.id]; }
+    try { Object.keys(localStorage).filter(k => k.startsWith(STORE_KEY)).forEach(k => localStorage.removeItem(k)); } catch (e) { /* */ }
+    try { if (window.Android?.stashBackup) window.Android.stashBackup(''); } catch (e) { /* */ }
+    location.reload();
+  });
+
   /* =================== sua renda =================== */
   const incTile = k => { const t = INC_TYPES[k], c = CAT[t.cat].color; return `<span class="tile" style="background:${alpha(c, .14)};color:${c}">${svg(t.ic)}</span>`; };
   const modeText = s => s.mode === 'daily' ? `todo dia (${fmt(perDayNow(s))}/dia agora)` : s.mode === 'payday' ? `${fmt(freeMonthly(s))} no dia ${s.payday}` : 'não entra nas contas';
