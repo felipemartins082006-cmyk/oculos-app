@@ -1268,3 +1268,22 @@ details.more .when { justify-content: flex-start; }
 .mood-pill b { font-size: 14px; font-weight: 800; color: var(--mc); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .mood-msg { margin: 10px 2px 0; font-size: 13.5px; line-height: 1.4; color: var(--text-2); }
 .mood-msg b { color: var(--mc); }
+
+/* ---------- tijolinhos lado a lado, mesma régua ---------- */
+.pillar-wrap { position: relative; display: grid; grid-template-columns: 112px 112px; grid-template-rows: auto 26px; justify-content: center; column-gap: 14px; row-gap: 8px; align-items: end; padding: 8px 0 0; height: auto !important; }
+.pillar-wrap > small { text-align: center; font-size: 12.5px; font-weight: 700; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; align-self: start; }
+.pl-stack { max-width: none; gap: 0 !important; }
+.pl-brick, .pl-have { box-shadow: inset 0 2px 0 var(--bg-2) !important; border-radius: 5px !important; }
+.pl-have { border-radius: 10px 10px 5px 5px !important; }
+.pl-brick.on, .pl-have.on { box-shadow: inset 0 0 0 2px #fff !important; transform: none !important; filter: brightness(1.15); }
+.pillar-wrap > .pl-limit { left: calc(50% - 126px); right: calc(50% - 126px); }
+.rc-cols { grid-template-columns: 112px 112px; justify-content: center; column-gap: 14px; padding: 18px 0 0; }
+.rc-stack { gap: 0 !important; max-width: none; }
+.rc-brick, .rc-base, .rc-diff { box-shadow: inset 0 2px 0 var(--bg-2) !important; border-radius: 5px; }
+.rc-brick.on { transform: none !important; box-shadow: inset 0 0 0 2px #fff !important; }
+.rc-diff { position: relative; overflow: visible !important; }
+.rc-out { position: absolute; bottom: calc(100% + 3px); left: 50%; transform: translateX(-50%); color: var(--text) !important; font-size: 11px; font-weight: 800; white-space: nowrap; }
+
+.pillar-wrap { grid-template-columns: 136px 136px; }
+.pillar-wrap > .pl-limit { left: calc(50% - 150px); right: calc(50% - 150px); }
+.pillar-wrap > small { font-size: 12px; }

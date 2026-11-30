@@ -2224,6 +2224,17 @@
       <p class="mood-msg" style="--mc:${moodColor(sel ? sel.score : worst.score)}">${msg}</p>`;
     el.onclick = e => { const b = e.target.closest('[data-th]'); if (b) { thermoSel = thermoSel === b.dataset.th ? null : b.dataset.th; renderThermo(); } };
   }
+  // alturas em pixels que somam exatamente a altura proporcional ao total (sem inflar com mínimos)
+  function stackPx(vals, max, H) {
+    const tot = vals.reduce((a, v) => a + Math.max(0, v), 0), target = Math.round(tot / max * H);
+    if (!tot) return vals.map(() => 0);
+    const raw = vals.map(v => Math.max(0, v) / tot * target), px = raw.map(Math.floor);
+    let left = target - px.reduce((a, v) => a + v, 0);
+    raw.map((v, i) => [v - Math.floor(v), i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (left > 0) { px[i]++; left--; } });
+    // tijolos muito finos ficam com 3px, tirando do maior (o total não muda)
+    for (let i = 0; i < px.length; i++) if (vals[i] > 0 && px[i] < 3) { const big = px.indexOf(Math.max(...px)); const need = 3 - px[i]; if (px[big] - need >= 3) { px[big] -= need; px[i] = 3; } }
+    return px;
+  }
   function renderPillar() {
     const el = $('#pillar-card');
     if (!showOpt('pillar')) { el.classList.add('hidden'); return; }
@@ -2231,7 +2242,10 @@
     if (!P.hasIncome && !P.bricks.length && !P.fixed.length) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     const leftTot = Math.max(P.have, P.fixedV);
-    const max = Math.max(leftTot, P.fixedV + P.used, 1), H = 230, hpx = v => Math.max(v > 0 ? 6 : 0, Math.round(v / max * H));
+    // as duas colunas na mesma régua: "você tem" (fixos + livre) × "saiu" (os mesmos fixos + consumo)
+    const max = Math.max(leftTot, P.fixedV + P.used, 1), H = 230;
+    const LH = stackPx(P.fixed.map(b => b.v).concat([P.free]), max, H), RH = stackPx(P.fixed.map(b => b.v).concat(P.bricks.map(b => b.v)), max, H);
+    const freePx = Math.round(P.free / max * H) + LH.slice(0, P.fixed.length).reduce((a, v) => a + v, 0);
     const over = r2(P.used - P.free), pct = P.free ? Math.round(P.used / P.free * 100) : (P.used ? 999 : 0);
     const all = P.fixed.concat(P.bricks);
     const sel = all.find(b => b.id === pillarSel);
@@ -2249,15 +2263,17 @@
           <div class="seg small pl-seg"><button type="button" data-pm="month" class="${P.day ? '' : 'active'}">Mês</button><button type="button" data-pm="day" class="${P.day ? 'active' : ''}">Dia</button></div>
           ${P.vr ? '' : `<div class="seg small pl-seg"><button type="button" data-pg="cat" class="${pillarGroup === 'cat' ? 'active' : ''}">Categoria</button><button type="button" data-pg="bank" class="${pillarGroup === 'bank' ? 'active' : ''}">Conta</button></div>`}
         </div></div>
-      <div class="pillar-wrap" style="height:${H + 34}px">
-        <div class="pl-col"><div class="pl-stack" style="height:${H}px">
-            ${P.fixed.map(b => `<div class="pl-brick fixed ${pillarSel === b.id ? 'on' : ''}" data-pb="${b.id}" style="height:${hpx(b.v)}px;background:${b.color}">${hpx(b.v) >= 22 ? `<span>${esc(b.name)}</span>` : ''}</div>`).join('')}
-            ${P.free > 0 ? `<div class="pl-have ${pillarSel === 'have' ? 'on' : ''}" data-pb="have" style="height:${hpx(P.free)}px"><span>${fmt(P.free)}</span></div>` : ''}
-          </div><small>${P.vr ? 'VR' : 'Você tem'} ${fmt(P.have)}</small></div>
-        <div class="pl-col"><div class="pl-stack" style="height:${H}px">
-            ${P.hasIncome ? `<div class="pl-limit" style="bottom:${hpx(P.free)}px"><span>livre</span></div>` : ''}
-            ${P.bricks.map(b => `<div class="pl-brick ${pillarSel === b.id ? 'on' : ''}" data-pb="${b.id}" style="height:${hpx(b.v)}px;background:${b.color}">${hpx(b.v) >= 22 ? `<span>${esc(b.name)}</span>` : ''}</div>`).join('') || '<div class="pl-empty">Nada gasto ainda</div>'}
-          </div><small>Gastou ${fmt(P.used)}</small></div>
+      <div class="pillar-wrap">
+        ${P.hasIncome ? `<div class="pl-limit" style="bottom:${34 + LH.reduce((a, v) => a + v, 0)}px"><span>você tem</span></div>` : ''}
+        <div class="pl-stack" style="height:${H}px">
+          ${P.fixed.map((b, i) => `<div class="pl-brick fixed ${pillarSel === b.id ? 'on' : ''}" data-pb="${b.id}" style="height:${LH[i]}px;background:${b.color}">${LH[i] >= 22 ? `<span>${esc(b.name)}</span>` : ''}</div>`).join('')}
+          ${P.free > 0 ? `<div class="pl-have ${pillarSel === 'have' ? 'on' : ''}" data-pb="have" style="height:${LH[P.fixed.length]}px">${LH[P.fixed.length] >= 22 ? `<span>${fmt(P.free)}</span>` : ''}</div>` : ''}
+        </div>
+        <div class="pl-stack" style="height:${H}px">
+          ${P.fixed.map((b, i) => `<div class="pl-brick fixed ${pillarSel === b.id ? 'on' : ''}" data-pb="${b.id}" style="height:${RH[i]}px;background:${b.color}">${RH[i] >= 22 ? `<span>${esc(b.name)}</span>` : ''}</div>`).join('')}
+          ${P.bricks.map((b, i) => `<div class="pl-brick ${pillarSel === b.id ? 'on' : ''}" data-pb="${b.id}" style="height:${RH[P.fixed.length + i]}px;background:${b.color}">${RH[P.fixed.length + i] >= 22 ? `<span>${esc(b.name)}</span>` : ''}</div>`).join('') || (P.fixed.length ? '' : '<div class="pl-empty">Nada gasto ainda</div>')}
+        </div>
+        <small>${P.vr ? 'VR' : 'Você tem'} ${fmt(P.have)}</small><small>Saiu ${fmt(r2(P.fixedV + P.used))}</small>
       </div>
       <div class="pl-detail">${sel ? `<i style="background:${sel.color}"></i><span class="grow"><b>${esc(sel.name)}</b> · ${fmt(sel.v)}${P.have ? ` · ${Math.round(sel.v / P.have * 100)}% do que você tem` : ''}<small>${esc(sel.hint)}</small></span><button type="button" class="pl-only" data-only="${esc(sel.id)}">Ver só isso ›</button>`
         : pillarSel === 'have' ? `<i style="background:var(--in)"></i><span><b>Livre</b> · ${fmt(P.free)}<small>${fmt(P.have)} ${P.vr ? 'do VR' : 'de renda livre'}${P.fixedV ? ` − ${fmt(P.fixedV)} de parcelas e assinaturas` : ''}${P.day ? ` (÷ ${P.dim} dias)` : ''}</small></span>` : `<span>${status}</span>`}</div>
@@ -2419,12 +2435,12 @@
         <div class="recon-btns"><button type="button" class="ghost small" data-rc="type">Digitar valor do banco</button><button type="button" class="cta small" data-rc="file">Anexar ${isCard ? 'fatura' : 'extrato'}</button></div></div>`;
       return;
     }
-    const bankV = r2(r.v), diff = r2(bankV - appV), max = Math.max(appV, bankV, 1), H = 150, h = v => Math.max(v > 0 ? 8 : 0, Math.round(Math.abs(v) / max * H));
+    const bankV = r2(r.v), diff = r2(bankV - appV), max = Math.max(appV, bankV, 1), H = 150, h = v => Math.round(Math.abs(v) / max * H);
     const ok = Math.abs(diff) < 0.01;
     const lower = Math.min(appV, bankV);
     const col = (label, v, isBank) => `<div class="rc-col"><div class="rc-stack" style="height:${H}px">
         <div class="rc-base ${isBank ? 'bank' : 'app'}" style="height:${h(lower)}px"></div>
-        ${!ok && v > lower ? `<div class="rc-diff ${diff > 0 ? 'more' : 'less'}" style="height:${Math.max(24, h(v - lower))}px"><span>+${fmt(Math.abs(diff))}</span></div>` : ''}
+        ${!ok && v > lower ? `<div class="rc-diff ${diff > 0 ? 'more' : 'less'}" style="height:${Math.max(2, h(v) - h(lower))}px">${h(v) - h(lower) >= 18 ? `<span>+${fmt(Math.abs(diff))}</span>` : `<span class="rc-out">+${fmt(Math.abs(diff))}</span>`}</div>` : ''}
       </div><b>${fmt(v)}</b><small>${label}</small></div>`;
     const d = r.items ? reconDiff(b, k, r.items) : null;
     if (d) return renderReconItems(b, k, r, d, appV, bankV);
@@ -2450,8 +2466,8 @@
       { id: 'extra', name: 'Declarado a mais', color: '#b794ff', bank: 0, app: r2(d.onlyApp.reduce((a, x) => a + A(x), 0)), n: d.onlyApp.length },
     ];
     const tb = r2(groups.reduce((a, g) => a + g.bank, 0)), ta = r2(groups.reduce((a, g) => a + g.app, 0));
-    const max = Math.max(tb, ta, 1), H = 170, h = v => v > 0 ? Math.max(14, Math.round(v / max * H)) : 0;
-    const stack = side => groups.filter(g => g[side] > 0).map(g => `<div class="rc-brick ${reconSel === g.id ? 'on' : ''}" data-rs="${g.id}" style="height:${h(g[side])}px;background:${g.color}">${h(g[side]) >= 20 ? `<span>${fmt(g[side])}</span>` : ''}</div>`).join('');
+    const max = Math.max(tb, ta, 1), H = 170;
+    const stack = side => { const gs = groups.filter(g => g[side] > 0), px = stackPx(gs.map(g => g[side]), max, H); return gs.map((g, i) => `<div class="rc-brick ${reconSel === g.id ? 'on' : ''}" data-rs="${g.id}" style="height:${px[i]}px;background:${g.color}">${px[i] >= 20 ? `<span>${fmt(g[side])}</span>` : ''}</div>`).join(''); };
     const sel = groups.find(g => g.id === reconSel);
     const row = (t, extra = '') => `<div class="rc-it"><span>${shortDate(t.date)} · ${esc(t.desc)}</span><b>${t.amount > 0 ? '+' : '−'} ${fmt(Math.abs(t.amount))}</b>${extra}</div>`;
     let listHtml = '';
