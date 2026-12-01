@@ -1318,3 +1318,10 @@ details.more .when { justify-content: flex-start; }
 .pl-adj.on { border-color: var(--lime); color: var(--lime); }
 
 .acct .a-val + .a-type { margin-top: 1px; opacity: .8; }
+
+/* tijolo verde editável */
+.pl-have { cursor: pointer; }
+.pl-have span { display: inline-flex; align-items: center; gap: 5px; }
+.pl-have span svg { width: 13px; height: 13px; opacity: .7; }
+.pl-have.edited { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .75) !important; }
+.pl-detail small { display: block; }
