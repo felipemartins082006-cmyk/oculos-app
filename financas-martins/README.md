@@ -105,6 +105,11 @@ Diferenças em relação ao Android:
 - **Caixinhas** (Renda › salário ou outra renda): separe partes da renda para guardar (Viagem R$ 220, Reserva
   5%…), em R$ ou em %. Junto com a parte de investir, uma barra mostra a divisão e o que fica **livre** (e por dia).
   O que vai para caixinha sai do dia a dia.
+- **Cartão principal = Disponível para gastar**: o mesmo valor dos tijolinhos (renda livre do mês − parcelas −
+  assinaturas − consumo, sem VR), com a linha do disponível dia a dia. Tocar no cartão abre a **composição** passo a
+  passo e, embaixo, o saldo que existe nas contas (saldos iniciais, renda automática, entradas, gastos, compras no
+  cartão) e o que fica de fora (VR, investimentos, pagamentos de fatura). Sem renda cadastrada, ou com uma conta
+  filtrada, o cartão mostra o saldo em conta como antes.
 - **Finanças em uma olhada** (Início): três etiquetas — Dinheiro, VR, Geral — com uma bolinha e uma palavra (Muito
   bem, Bem, Atenção, Gastando muito, Muito gasto, Crítico), cada uma no seu tom, e uma frase só dizendo onde está o
   problema ("O problema está no VR: já passou R$ 10 do livre do mês"; "R$ 560 no negativo, volta ao zero em 6 dias")

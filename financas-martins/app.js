@@ -658,12 +658,22 @@
     }
     if (startBal === null) startBal = bal;
     const wealth = bal, wDelta = wealth - startBal;
-    $('#hero-label').textContent = vrOnly ? 'Saldo do vale' : 'Saldo em conta';
-
-    // cartão principal
-    const [int, cents] = fmt(Math.abs(wealth)).replace('R$', '').trim().split(',');
-    $('#hero-value').innerHTML = `<small>${wealth < 0 ? '−R$' : 'R$'}</small>${esc(int)}<span style="opacity:.6;font-size:24px">,${esc(cents || '00')}</span>`;
-    $('#hero-delta').textContent = `${wDelta >= 0 ? '▲' : '▼'} ${fmtShort(Math.abs(wDelta))} no período`;
+    // cartão principal: o disponível para gastar dos tijolinhos (livre do mês − consumo), quando há renda cadastrada
+    const avail = !ui.bank ? availableToSpend() : null;
+    let heroV = wealth;
+    if (avail) {
+      heroV = avail.avail;
+      $('#hero-label').textContent = 'Disponível para gastar';
+      $('#hero-delta').textContent = `de ${fmtShort(avail.free)} livres no mês`;
+      series.length = 0;
+      for (const p0 of avail.series) series.push(p0);
+    } else {
+      $('#hero-label').textContent = vrOnly ? 'Saldo do vale' : 'Saldo em conta';
+      $('#hero-delta').textContent = `${wDelta >= 0 ? '▲' : '▼'} ${fmtShort(Math.abs(wDelta))} no período`;
+    }
+    const [int, cents] = fmt(Math.abs(heroV)).replace('R$', '').trim().split(',');
+    $('#hero-value').innerHTML = `<small>${heroV < 0 ? '−R$' : 'R$'}</small>${esc(int)}<span style="opacity:.6;font-size:24px">,${esc(cents || '00')}</span>`;
+    $('#hero').classList.toggle('neg', heroV < 0);
     // dinheiro e vale (VR/VA) não se misturam: o cartão mostra só o dinheiro e o vale vem numa linha à parte
     const TM = totals(txs.filter(t => !isVRtx(t))), TV = totals(txs.filter(isVRtx));
     $('#hero-in').textContent = fmtShort(TM.inc);
@@ -4344,6 +4354,67 @@
     $('#info-close').onclick = closeInfo;
   }
   // Entrou / Saiu do cartão principal → extrato filtrado
+  // ----- disponível para gastar (o mesmo dos tijolinhos) -----
+  function availableToSpend() {
+    const today = todayStr(), month = today.slice(0, 7), P = pillarData(month, 'month', 'cash', 'cat');
+    if (!P.hasIncome) return null;
+    const avail = r2(P.free - P.used), series = [];
+    for (let d = `${month}-01`; d <= today; d = addDays(d, 1)) series.push({ d, v: r2(P.free - usedUntil(month, 'cash', +d.slice(8))) });
+    return { ...P, avail, series, daysLeft: dimOf(today) - +today.slice(8) + 1 };
+  }
+  // ----- composição do cartão principal -----
+  function openBalanceInfo() {
+    const A = !ui.bank ? availableToSpend() : null;
+    const rows = [];
+    if (A) {
+      const srcs = incomes().filter(x => x.mode !== 'off' && x.type !== 'vr' && x.type !== 'invest' && x.start <= todayStr() && (!x.end || x.end >= todayStr()));
+      for (const x of srcs) {
+        const parts = [`${fmt(x.monthly)} por mês`];
+        if (investPart(x)) parts.push(`− ${fmt(investPart(x))} para investir`);
+        for (const bx of x.boxes || []) parts.push(`− ${fmt(boxValue(x, bx))} ${bx.name}`);
+        rows.push({ ic: 'wallet', label: x.name, value: `+ ${fmt(freeMonthly(x))}`, hint: parts.join(' ') });
+      }
+      for (const f of A.fixed) rows.push({ ic: f.id === 'parc' ? 'card' : 'tag', label: `${f.name} do mês`, value: `− ${fmt(f.v)}`, hint: 'cortadas do que você tem' });
+      rows.push({ ic: 'ok', label: 'Livre para consumo no mês', value: fmt(A.free) });
+      rows.push({ ic: 'cart', label: 'Consumo do mês até hoje (sem VR)', value: `− ${fmt(A.used)}`, hint: A.bricks.slice(0, 3).map(b => `${b.name} ${fmt(b.v)}`).join(' · ') });
+      rows.push({ ic: 'wallet', label: 'Disponível para gastar', value: `${A.avail < 0 ? '−' : ''}${fmt(Math.abs(A.avail))}`, hint: A.avail > 0 ? `${fmt(A.avail / A.daysLeft)} por dia nos ${A.daysLeft} dias que faltam` : 'o livre do mês acabou' });
+    }
+    // saldo que existe nas contas (sem VR), e o que fica de fora
+    const all = active(), vrOnly = ui.bank && ['vr', 'va'].includes(bankById(ui.bank)?.type);
+    const banks = db.banks.filter(b => (!ui.bank || b.id === ui.bank) && (vrOnly || !['vr', 'va'].includes(b.type)));
+    const ids = new Set(banks.map(b => b.id));
+    const inScope = t => !ui.bank || t.bank === ui.bank;
+    const initial = r2(banks.reduce((a, b) => a + (+b.initial || 0), 0));
+    let auto = 0, inc = 0, out = 0, card = 0, exVR = 0, exInv = 0, exFat = 0;
+    for (const t of all) {
+      if (!inScope(t)) continue;
+      if (!vrOnly && isVRtx(t)) { exVR += t.amount; continue; }
+      if (t.cat === 'invest') { exInv += t.amount; continue; }
+      if (t.cat === 'fatura' && hasCard()) { exFat += t.amount; continue; }
+      if (t.virtual && t.inc) { auto += t.amount; continue; }
+      if (t.amount < 0 && bankById(t.bank)?.type === 'credito') { card += t.amount; continue; }
+      if (t.amount > 0) inc += t.amount; else out += t.amount;
+    }
+    const saldo = r2(initial + auto + inc + out + card);
+    const sg = v => `${v < 0 ? '− ' : '+ '}${fmt(Math.abs(v))}`;
+    rows.push({ ic: 'bank', label: A ? 'Saldo nas contas (sem VR)' : (vrOnly ? 'Saldo do vale' : 'Saldo em conta'), value: `${saldo < 0 ? '−' : ''}${fmt(Math.abs(saldo))}`, hint: 'o dinheiro que existe nas contas, somando tudo desde o começo' });
+    rows.push({ ic: 'cash', label: 'Saldos iniciais', value: sg(initial) });
+    if (auto) rows.push({ ic: 'wallet', label: 'Renda automática (salário dia a dia)', value: sg(auto) });
+    rows.push({ ic: 'trend', label: 'Outras entradas', value: sg(r2(inc)) });
+    rows.push({ ic: 'cart', label: 'Gastos em conta, Pix, débito e dinheiro', value: sg(r2(out)) });
+    if (card) rows.push({ ic: 'card', label: 'Compras no cartão de crédito', value: sg(r2(card)), hint: 'contam no dia da compra' });
+    const outside = [exVR && `VR/VA ${fmt(Math.abs(exVR))}`, exInv && `investimentos ${fmt(Math.abs(exInv))}`, exFat && `pagamentos de fatura ${fmt(Math.abs(exFat))}`].filter(Boolean);
+    if (outside.length) rows.push({ ic: 'dots', label: 'Fica de fora', value: outside.join(' · '), muted: true, hint: 'o VR tem conta própria; investir e pagar fatura só trocam o dinheiro de lugar' });
+    infoRefresh = null;
+    renderInfo({
+      head: `<span class="tile big" style="background:rgba(var(--accent-rgb),.14);color:var(--lime)">${svg('wallet')}</span><div class="grow"><small>Composição</small><h3>${A ? 'Disponível para gastar' : 'Saldo em conta'}</h3></div><b class="ih-amt">${fmt(A ? A.avail : saldo)}</b>
+        <button type="button" class="icon-x" id="info-close" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`,
+      rows,
+      actions: A ? [{ label: 'Ver os tijolinhos', cls: 'cta', fn: () => { closeInfo(); $('#pillar-card').scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, { label: 'Fechar', fn: () => closeInfo() }] : [{ label: 'Fechar', cls: 'cta', fn: () => closeInfo() }],
+    });
+    $('#info-close').onclick = closeInfo;
+  }
+  $('#hero').addEventListener('click', e => { if (e.target.closest('[data-herogo]')) return; openBalanceInfo(); });
   $$('[data-herogo]').forEach(el => el.addEventListener('click', () => { ui.list = { q: '', cat: '', type: el.dataset.herogo, bank: ui.bank || '', merchant: null, limit: 80 }; go('lancamentos'); }));
   syncFieldBtns();
 
