@@ -118,6 +118,9 @@ Diferenças em relação ao Android:
   mostra as parcelas e assinaturas **cortadas** (tijolos listrados) e o que sobra **livre**; ao lado, o consumo,
   com a linha "livre". **Histórico dos blocos**: um par de tijolinhos por mês (você tinha × saiu, com parcelas e assinaturas
   listradas embaixo), todos na mesma régua; no modo Dia, a média por dia de cada mês. Tocar num mês mostra os valores.
+- **Ajustar os blocos** (botão "Ajustar" nos blocos, ou tocando no verde/no tijolo "Ajuste"): no Dinheiro e no VR,
+  mês a mês, dá para informar **quanto você tem** (ex.: o VR que caiu de verdade) e **quanto já saiu**; a diferença
+  vira o tijolo cinza "Ajuste". Vale para o disponível, as frases e o histórico. "Voltar ao automático" desfaz.
 - **Fatura paga**: na tela "só esta fatura", o cartão mostra a **fatura aberta** (desde quando, quanto, tijolinhos
   por categoria) e o botão **"✓ Fatura paga"**, que pergunta até quando ela foi (hoje, fim do mês passado, dia do
   fechamento ou uma data) e começa uma nova do zero. Dá para informar o dia de fechamento, desfazer, e ver o

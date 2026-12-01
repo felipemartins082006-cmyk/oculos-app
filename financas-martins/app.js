@@ -2067,7 +2067,10 @@
     const mEnd = `${month}-${pad(dim)}`, vr = scope === 'vr';
     // o que você tem: renda livre (dinheiro) ou o VR
     const srcs = incomes().filter(x => x.mode !== 'off' && (vr ? x.type === 'vr' : x.type !== 'vr' && x.type !== 'invest') && x.start <= mEnd && (!x.end || x.end >= `${month}-01`));
-    const have = r2(srcs.reduce((a, x) => a + freeMonthly(x), 0) / div);
+    // ajuste à mão do mês (quanto você tem / quanto já saiu), por Dinheiro e VR
+    const adj = (db.pillarAdj || {})[vr ? 'vr' : 'cash']?.[month] || {};
+    const haveAuto = r2(srcs.reduce((a, x) => a + freeMonthly(x), 0));
+    const have = r2((adj.have != null ? +adj.have : haveAuto) / div);
     // fixos do mês (só no dinheiro): saem do que você tem, antes do consumo
     const pKeys = new Set(parcs().map(p => p.src).filter(Boolean));
     let parcM = 0, subM = 0;
@@ -2107,8 +2110,16 @@
       if (c.startsWith('bank:')) { const bb = bankById(c.slice(5)); return { id: c, name: bankBrickName(bb), v: r2(v), color: bb ? acctColor(bb) : '#8a90a2', hint: hints[c] || (day ? 'gasto hoje nessa conta' : 'gasto neste mês nessa conta') }; }
       return { id: c, name: c === '__rest' ? 'Outros consumos' : CAT[c]?.name || 'Outros', v: r2(v), color: c === '__rest' ? '#8a90a2' : CAT[c]?.color || '#8a90a2', hint: day ? 'gasto hoje' : 'gasto neste mês', rest: c === '__rest' ? rest : null };
     }).filter(x => x.v > 0);
-    const used = r2(bricks.reduce((a, x) => a + x.v, 0));
-    return { have, fixed, fixedV, free, used, bricks, day, dim, month, vr, hasIncome: srcs.length > 0, paidInfo };
+    let used = r2(bricks.reduce((a, x) => a + x.v, 0));
+    const usedAuto = used;
+    // "quanto já saiu" informado à mão: a diferença vira um tijolo cinza "Ajuste" (ou reduz os tijolos, se for menos)
+    if (adj.spent != null && !day) {
+      const target = r2(+adj.spent), d = r2(target - used);
+      if (d > 0.005) bricks.push({ id: 'adjust', name: 'Ajuste', v: d, color: '#9aa1b3', hint: 'o que saiu e não está no app (você informou o total)' });
+      else if (d < -0.005 && used > 0) { const f = target / used; bricks.forEach(b => { b.v = r2(b.v * f); }); }
+      used = r2(target);
+    }
+    return { have, haveAuto, adj, fixed, fixedV, free, used, usedAuto, bricks, day, dim, month, vr, hasIncome: srcs.length > 0 || adj.have != null, paidInfo };
   }
   function pillarHistory(scope) {
     const out = [];
@@ -2149,7 +2160,8 @@
     const today = todayStr(), month = today.slice(0, 7), day = +today.slice(8), dim = dimOf(today);
     const P = pillarData(month, 'month', scope, 'cat');
     if (!P.hasIncome) return null;
-    const free = P.free, used = P.used, f = day / dim, expected = r2(free * f);
+    // no começo do mês o esperado conta como pelo menos 5 dias (um gasto no dia 1 não vira "1000% mais rápido")
+    const free = P.free, used = P.used, f = Math.max(day, Math.min(5, dim)) / dim, expected = r2(free * f);
     const pace = expected > 0 ? used / expected : (used > 0 ? 9 : 0);
     let score = lerp(pace, [[0.6, 100], [0.85, 88], [1, 75], [1.15, 60], [1.35, 45], [1.7, 28], [2.2, 12], [3, 0]]);
     // saldo do dia (os saldos das rendas desse tipo)
@@ -2211,7 +2223,7 @@
     const lc = x => x.replace('Nesse ritmo, ', '').replace(/^./, c => c.toLowerCase());
     if (t.bal < 0) return `${fmt(Math.abs(t.bal))} no negativo, ${lc(zeroText(t))}`;
     if (t.used > t.free) return `já passou ${fmt(t.used - t.free)} do livre do mês`;
-    if (t.pace > 1.05) return `gastando ${Math.round((t.pace - 1) * 100)}% mais rápido que o normal`;
+    if (t.pace > 1.05) { const d = +todayStr().slice(8); return t.pace > 2 ? `já usou ${t.free ? Math.round(t.used / t.free * 100) : 0}% do livre do mês em ${d} dia${d > 1 ? 's' : ''}` : `gastando ${Math.round((t.pace - 1) * 100)}% mais rápido que o normal`; }
     return lc(zeroText(t));
   }
   function renderThermo() {
@@ -2245,6 +2257,27 @@
     for (let i = 0; i < px.length; i++) if (vals[i] > 0 && px[i] < 3) { const big = px.indexOf(Math.max(...px)); const need = 3 - px[i]; if (px[big] - need >= 3) { px[big] -= need; px[i] = 3; } }
     return px;
   }
+  async function pillarAdjust(what, P) {
+    const scope = P.vr ? 'vr' : 'cash', k = P.month, nome = P.vr ? 'VR' : 'Dinheiro', mes = mLong(k).toLowerCase();
+    if (what === 'menu') {
+      const opts = [
+        { id: 'have', label: `Quanto ${P.vr ? 'caiu de VR' : 'você tem'} em ${mes} (agora ${fmt(P.adj.have != null ? P.adj.have : P.haveAuto)})` },
+        { id: 'spent', label: `Quanto já saiu em ${mes} (agora ${fmt(P.day ? P.usedAuto * P.dim : P.used)})` },
+        ...(P.adj.have != null || P.adj.spent != null ? [{ id: 'reset', label: 'Voltar ao automático' }] : []),
+      ];
+      what = await pickChoice(`Ajustar os blocos do ${nome}`, opts, null); if (!what) return;
+    }
+    db.pillarAdj ||= {}; db.pillarAdj[scope] ||= {}; const a = db.pillarAdj[scope][k] ||= {};
+    if (what === 'reset') { delete db.pillarAdj[scope][k]; save(); render(); toast('Blocos de volta ao automático'); return; }
+    const cur = what === 'have' ? (a.have != null ? a.have : P.haveAuto) : (a.spent != null ? a.spent : (P.day ? P.usedAuto * P.dim : P.used));
+    const v = await openDlg({ title: what === 'have' ? (P.vr ? `VR de ${mes}` : `Quanto você tem em ${mes}`) : `Quanto já saiu em ${mes}`,
+      text: what === 'have' ? (P.vr ? 'O valor do VR para este mês (o que caiu no cartão). Os blocos usam esse valor no lugar do cadastrado em Renda.' : 'O dinheiro do mês para o dia a dia, antes das parcelas e assinaturas (já sem o que vai para investir e para as caixinhas).') : `O total que realmente saiu ${P.vr ? 'do VR' : 'em consumo (sem parcelas e assinaturas)'} neste mês. A diferença para o que está no app vira o tijolo "Ajuste".`,
+      icon: 'edit', ok: 'Salvar', input: { value: (+cur || 0).toFixed(2).replace('.', ','), placeholder: '0,00', mode: 'decimal' } });
+    if (typeof v !== 'string') return;
+    const n = Parsers.parseAmount(v); if (!isFinite(n) || n < 0) { toast('Valor inválido'); return; }
+    a[what] = r2(n); save(); render();
+    toast(`${what === 'have' ? (P.vr ? 'VR' : 'O que você tem') : 'O que saiu'} em ${mes}: ${fmt(n)}`);
+  }
   function renderPillar() {
     const el = $('#pillar-card');
     if (!showOpt('pillar')) { el.classList.add('hidden'); return; }
@@ -2270,7 +2303,8 @@
     const HH = 110, hmax = Math.max(1, ...hist.map(h => hv(h, Math.max(h.have, h.fixed + h.used))));
     const histSel = hist.find(h => h.k === pillarHistSel);
     const trend = hist.length >= 2 ? (() => { const a = hist[hist.length - 2], z = hist[hist.length - 1]; const pa = a.free ? a.used / a.free : 0, pz = z.free ? z.used / z.free : 0; return pz < pa ? `<span class="pos">usando ${Math.round((pa - pz) * 100)} pontos a menos que no mês passado</span>` : pz > pa ? `<span class="neg">usando ${Math.round((pz - pa) * 100)} pontos a mais que no mês passado</span>` : 'igual ao mês passado'; })() : '';
-    el.innerHTML = `<div class="card-head"><div><h3>Seu ${P.day ? 'dia' : 'mês'} em blocos</h3><p>Toque num bloco para ver o valor.</p></div>
+    const hasAdj = P.adj.have != null || P.adj.spent != null;
+    el.innerHTML = `<div class="card-head"><div class="pl-title"><div><h3>Seu ${P.day ? 'dia' : 'mês'} em blocos</h3><p>Toque num bloco para ver o valor.</p></div><button type="button" class="pl-adj ${hasAdj ? 'on' : ''}" data-padj="menu">${svg('edit')} ${hasAdj ? 'Ajustado' : 'Ajustar'}</button></div>
         <div class="pl-segs">
           <div class="seg small pl-seg"><button type="button" data-ps="cash" class="${P.vr ? '' : 'active'}">Dinheiro</button><button type="button" data-ps="vr" class="${P.vr ? 'active' : ''}">VR</button></div>
           <div class="seg small pl-seg"><button type="button" data-pm="month" class="${P.day ? '' : 'active'}">Mês</button><button type="button" data-pm="day" class="${P.day ? 'active' : ''}">Dia</button></div>
@@ -2288,8 +2322,8 @@
         </div>
         <small>${P.vr ? 'VR' : 'Você tem'} ${fmt(P.have)}</small><small>Saiu ${fmt(r2(P.fixedV + P.used))}</small>
       </div>
-      <div class="pl-detail">${sel ? `<i style="background:${sel.color}"></i><span class="grow"><b>${esc(sel.name)}</b> · ${fmt(sel.v)}${P.have ? ` · ${Math.round(sel.v / P.have * 100)}% do que você tem` : ''}<small>${esc(sel.hint)}</small></span><button type="button" class="pl-only" data-only="${esc(sel.id)}">Ver só isso ›</button>`
-        : pillarSel === 'have' ? `<i style="background:var(--in)"></i><span><b>Livre</b> · ${fmt(P.free)}<small>${fmt(P.have)} ${P.vr ? 'do VR' : 'de renda livre'}${P.fixedV ? ` − ${fmt(P.fixedV)} de parcelas e assinaturas` : ''}${P.day ? ` (÷ ${P.dim} dias)` : ''}</small></span>` : `<span>${status}</span>`}</div>
+      <div class="pl-detail">${sel ? `<i style="background:${sel.color}"></i><span class="grow"><b>${esc(sel.name)}</b> · ${fmt(sel.v)}${P.have ? ` · ${Math.round(sel.v / P.have * 100)}% do que você tem` : ''}<small>${esc(sel.hint)}</small></span>${sel.id === 'adjust' ? `<button type="button" class="pl-only" data-padj="spent">Ajustar ›</button>` : `<button type="button" class="pl-only" data-only="${esc(sel.id)}">Ver só isso ›</button>`}`
+        : pillarSel === 'have' ? `<i style="background:var(--in)"></i><span class="grow"><b>Livre</b> · ${fmt(P.free)}<small>${fmt(P.have)} ${P.vr ? 'do VR' : 'de renda livre'}${P.adj.have != null ? ' (ajustado por você)' : ''}${P.fixedV ? ` − ${fmt(P.fixedV)} de parcelas e assinaturas` : ''}${P.day ? ` (÷ ${P.dim} dias)` : ''}</small></span><button type="button" class="pl-only" data-padj="have">Ajustar ›</button>` : `<span>${status}</span>`}</div>
       <div class="pl-legend">${all.map(b => `<button type="button" data-pb="${b.id}" class="${pillarSel === b.id ? 'on' : ''} ${P.fixed.includes(b) ? 'fx' : ''}"><i style="background:${b.color}"></i>${esc(b.name)} <b>${fmt(b.v)}</b></button>`).join('')}
         ${P.paidInfo.map(x => `<button type="button" class="paid" data-only="bank:${x.id}"><i style="background:var(--in)"></i>✓ ${esc(x.name)} paga em ${shortDate(x.at)} <b>${fmt(x.total)}</b></button>`).join('')}</div>
       ${hist.length > 1 ? `<details class="pl-hist" ${pillarHistOpen ? 'open' : ''}><summary>Histórico dos blocos${hd ? ' (média por dia)' : ''} <small>${trend}</small></summary>
@@ -2304,6 +2338,7 @@
         <p class="hb-info">${histSel ? `<b>${mLong(histSel.k)}</b>: você tinha ${fmt(hv(histSel, histSel.have))}${hd ? '/dia' : ''} (${fmt(hv(histSel, histSel.fixed))} de fixos + ${fmt(hv(histSel, histSel.free))} livres) e saiu ${fmt(hv(histSel, histSel.fixed + histSel.used))}${hd ? '/dia' : ''}. Usou ${histSel.free ? Math.round(histSel.used / histSel.free * 100) : 0}% do livre.` : 'Em cada mês: à esquerda o que você tinha, à direita o que saiu. Toque num mês.'}</p>
         <p class="ph-leg"><i style="background:#ffb84d"></i>parcelas <i style="background:#c084fc"></i>assinaturas <i class="hb-free"></i>livre <i class="hb-used"></i>consumo · % = quanto do livre foi usado</p></details>` : ''}`;
     el.onclick = e => {
+      const pa = e.target.closest('[data-padj]'); if (pa) { pillarAdjust(pa.dataset.padj, P); return; }
       const hm = e.target.closest('[data-hm]'); if (hm) { pillarHistSel = pillarHistSel === hm.dataset.hm ? null : hm.dataset.hm; pillarHistOpen = true; renderPillar(); return; }
       if (e.target.closest('.pl-hist > summary')) { setTimeout(() => { pillarHistOpen = !!el.querySelector('.pl-hist')?.open; }, 0); return; }
       const sc = e.target.closest('[data-ps]'); if (sc) { pillarScope = sc.dataset.ps; pillarSel = null; renderPillar(); return; }
@@ -4360,6 +4395,7 @@
     if (!P.hasIncome) return null;
     const avail = r2(P.free - P.used), series = [];
     for (let d = `${month}-01`; d <= today; d = addDays(d, 1)) series.push({ d, v: r2(P.free - usedUntil(month, 'cash', +d.slice(8))) });
+    if (series.length) series[series.length - 1].v = avail;
     return { ...P, avail, series, daysLeft: dimOf(today) - +today.slice(8) + 1 };
   }
   // ----- composição do cartão principal -----
