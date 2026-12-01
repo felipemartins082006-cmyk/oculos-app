@@ -851,6 +851,12 @@
     }));
   }
 
+  // cartão de crédito: só a fatura atual (desde o último pagamento/fechamento; sem isso, desde o dia 1 do mês)
+  function cardFaturaHtml(b) {
+    const o = cardOpen(b.id), last = (cardCfg(b.id).paid || []).at(-1);
+    const paidNow = !o.total && last && last.to >= addDays(o.from, -1);
+    return `<div><div class="a-type">${paidNow ? `Fatura paga em ${shortDate(last.at).slice(0, 5)}` : `Fatura desde ${shortDate(o.from).slice(0, 5)}`}</div><div class="a-val">${paidNow ? '✓ Paga' : fmt(o.total)}</div></div>`;
+  }
   function renderAccounts() {
     const strip = $('#acct-strip');
     const cards = db.banks.map(b => {
@@ -859,7 +865,7 @@
       const c = acctColor(b);
       return `<button class="acct ${ui.bank && ui.bank !== b.id ? 'dim' : ''} ${ui.bank === b.id ? 'sel' : ''}" data-bank="${b.id}" style="background:linear-gradient(140deg, ${c}, ${shade(c, .55)})">
         <div class="a-top">${mono(b)}<div style="min-width:0"><div class="a-name">${esc(b.name)}</div><div class="a-type">${TYPES[b.type]?.name || ''}</div></div></div>
-        <div><div class="a-type">${isCard ? 'Fatura em aberto' : 'Saldo'}</div><div class="a-val">${fmt(isCard ? Math.max(0, -now) : now)}</div></div></button>`;
+        ${isCard ? cardFaturaHtml(b) : `<div><div class="a-type">Saldo</div><div class="a-val">${fmt(now)}</div></div>`}</button>`;
     }).join('');
     strip.innerHTML = `<button class="acct all ${ui.bank ? 'dim' : 'sel'}" data-bank="">
       <div class="a-top"><span class="mono" style="background:var(--bg-4)">${svg('dots')}</span><div class="a-name">Todas</div></div>
@@ -4361,10 +4367,10 @@
     const r = getRange(), T = totals(bt.filter(t => inRange(t, r)));
     const isCard = b.type === 'credito';
     renderInfo({
-      head: `${mono(b, 'big')}<div class="grow"><small>${TYPES[b.type]?.name || ''}</small><h3>${esc(b.name)}</h3></div><b class="ih-amt">${fmt(isCard ? Math.max(0, -now) : now)}</b>
+      head: `${mono(b, 'big')}<div class="grow"><small>${TYPES[b.type]?.name || ''}</small><h3>${esc(b.name)}</h3></div><b class="ih-amt">${fmt(isCard ? cardOpen(id).total : now)}</b>
         <button type="button" class="icon-x" id="info-close" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`,
       rows: [
-        { ic: 'wallet', label: isCard ? 'Fatura em aberto' : 'Saldo agora', value: fmt(isCard ? Math.max(0, -now) : now) },
+        isCard ? (() => { const o = cardOpen(id); return { ic: 'wallet', label: 'Fatura atual', value: fmt(o.total), hint: `compras desde ${shortDate(o.from)} · ${o.txs.length} item${o.txs.length === 1 ? '' : 's'}` }; })() : { ic: 'wallet', label: 'Saldo agora', value: fmt(now) },
         { ic: 'trend', label: `Movimento (${PERIODS[ui.period] || 'período'})`, value: `entrou ${fmt(T.inc)} · saiu ${fmt(T.out)}`, hint: `${bt.length} lançamento${bt.length === 1 ? '' : 's'} no total` },
         { ic: 'edit', label: 'Nome', value: b.name, edit: async () => { const v = await askText({ title: 'Nome da conta', ok: 'Salvar', input: { value: b.name } }); if (!v) return false; b.name = v.slice(0, 40); return true; } },
         { ic: TYPES[b.type]?.ic || 'bank', label: 'Tipo', value: TYPES[b.type]?.name || '', edit: async () => {

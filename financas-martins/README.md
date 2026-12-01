@@ -121,6 +121,8 @@ Diferenças em relação ao Android:
 - **Ajustar os blocos** (botão "Ajustar" nos blocos, ou tocando no verde/no tijolo "Ajuste"): no Dinheiro e no VR,
   mês a mês, dá para informar **quanto você tem** (ex.: o VR que caiu de verdade) e **quanto já saiu**; a diferença
   vira o tijolo cinza "Ajuste". Vale para o disponível, as frases e o histórico. "Voltar ao automático" desfaz.
+- **Cartões no Início mostram a fatura atual**: só as compras desde o último pagamento/fechamento (sem isso, desde o dia
+  1 do mês) — com a virada do mês a fatura recomeça; marcada como paga aparece "✓ Paga".
 - **Fatura paga**: na tela "só esta fatura", o cartão mostra a **fatura aberta** (desde quando, quanto, tijolinhos
   por categoria) e o botão **"✓ Fatura paga"**, que pergunta até quando ela foi (hoje, fim do mês passado, dia do
   fechamento ou uma data) e começa uma nova do zero. Dá para informar o dia de fechamento, desfazer, e ver o

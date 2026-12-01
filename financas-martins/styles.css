@@ -1316,3 +1316,5 @@ details.more .when { justify-content: flex-start; }
 .pl-adj { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line-2); background: var(--bg-3); color: var(--text-2); border-radius: 999px; padding: 7px 12px; font-size: 12.5px; font-weight: 800; }
 .pl-adj svg { width: 14px; height: 14px; }
 .pl-adj.on { border-color: var(--lime); color: var(--lime); }
+
+.acct .a-val + .a-type { margin-top: 1px; opacity: .8; }
