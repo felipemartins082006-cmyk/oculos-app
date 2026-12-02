@@ -75,7 +75,7 @@
 
   /* ===== Lista "Your order" ===== */
   .grupo { display: flex; align-items: center; margin-top: 27px; width: 100%; text-align: left; }
-  .foto { width: 22px; height: 22px; flex-shrink: 0; margin-left: -6px; margin-right: 13px; border-radius: 50%; background: #fbfbfb; }
+  .foto { width: 26px; flex-shrink: 0; margin-left: -8px; margin-right: 15px; display: flex; justify-content: center; }
   .grupo .meio { flex: 1; }
   .grupo b { display: block; font-size: 13.5px; font-weight: 800; }
   .grupo .sub { display: block; font-size: 11.5px; color: var(--cinza); margin-top: 3px; }
@@ -87,7 +87,7 @@
   .itens.escondido { display: none; }
 
   .retirar { display: flex; align-items: flex-start; margin-top: 25px; }
-  .retirar .foto { margin-top: -2px; }
+  .retirar .foto { margin-top: 3px; }
   .loja { font-size: 11.8px; font-weight: 800; margin-top: 10px; letter-spacing: .1px; }
   .endereco { font-size: 11.5px; color: var(--cinza); line-height: 16px; margin-top: 9px; }
   .retirar b { font-size: 13.5px; font-weight: 800; }
@@ -168,7 +168,9 @@
 
     <!-- ===== LISTA ===== -->
     <button class="grupo" id="grupo" aria-expanded="true">
-      <span class="foto"></span>
+      <span class="foto">
+        <svg width="21" height="28" viewBox="0 0 21 28"><path d="M1 3l2-2 1.5 2 1.5-2 1.5 2 1.5-2 1.5 2 1.5-2 1.5 2 1.5-2 1.5 2 1.5-2 2 2v25H1z" fill="#c8964f"/><rect x="1" y="21" width="19" height="7" fill="#d62300"/><circle cx="10.5" cy="13" r="4.2" fill="none" stroke="#fff" stroke-width="1.6"/></svg>
+      </span>
       <span class="meio">
         <b data-i18n="yourOrder">Your order</b>
         <span class="sub" data-i18n="products">1 product</span>
@@ -186,7 +188,9 @@
     </div>
 
     <div class="retirar">
-      <span class="foto"></span>
+      <span class="foto">
+        <svg width="26" height="34" viewBox="0 0 26 34"><ellipse cx="13" cy="32" rx="6" ry="1.6" fill="#e6e6e6"/><path d="M13 1C6.4 1 1 6.2 1 12.6 1 21 13 31 13 31s12-10 12-18.4C25 6.2 19.6 1 13 1z" fill="#db0007"/><circle cx="13" cy="12.5" r="4.5" fill="#ffbc0d"/></svg>
+      </span>
       <div>
         <b data-i18n="pickupAt">Pick up at</b>
         <p class="loja">LOJA EXEMPLO - CENTRO</p>
