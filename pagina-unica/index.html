@@ -5,195 +5,224 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Your order</title>
 <style>
+  /* Medidas tiradas da imagem de referência (tela de ~411px de largura) */
   :root {
-    --laranja: #ff8a1f;   /* setas */
-    --vermelho: #e8212b;  /* ícones / desenhos */
-    --texto: #111;
-    --suave: #6b6b6b;
-    --fundo: #f4f4f6;
+    --amarelo: #ffbc0d;
+    --texto: #292929;
+    --cinza: #6f6f6f;
+    --link: #1f6fa3;
+    --linha: #dcdcdc;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #fff; }
   body {
-    background: var(--fundo); color: var(--texto);
-    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--texto);
+    font-family: Roboto, system-ui, -apple-system, "Segoe UI", sans-serif;
     max-width: 480px; margin: 0 auto; min-height: 100vh;
+    display: flex; flex-direction: column;
   }
   button { background: none; border: 0; cursor: pointer; font: inherit; color: inherit; }
-  .seta { color: var(--laranja); }
-  .voltar { color: #222; }
-  .icone { color: var(--vermelho); flex-shrink: 0; }
-  .icone svg, .seta svg { display: block; }
+  svg { display: block; }
 
-  /* 1. Topo branco com cantos arredondados embaixo */
+  /* ===== Topo ===== */
   .topo {
-    background: #fff; border-radius: 0 0 28px 28px;
-    box-shadow: 0 4px 12px rgba(0,0,0,.06);
-    padding: 18px 20px 26px;
+    background: #fff; border-radius: 0 0 18px 18px;
+    box-shadow: 0 4px 6px -3px rgba(0,0,0,.2);
+    margin: 0 0 0 0; padding: 14px 16px 0 16px;
+    position: relative; z-index: 1;
   }
-  .topo-linha1 { display: flex; align-items: center; gap: 22px; }
-  .topo-linha1 h1 { font-size: 24px; font-weight: 800; color: #222; }
-  .topo-linha2 { display: flex; align-items: center; gap: 22px; margin-top: 22px; }
-  .barra { width: 6px; align-self: stretch; min-height: 64px; border-radius: 3px; background: var(--laranja); }
-  .topo-linha2 h2 { font-size: 24px; font-weight: 800; flex: 1; }
+  .topo-linha1 { display: flex; align-items: center; gap: 30px; height: 26px; }
+  .topo-linha1 h1 { font-size: 17px; font-weight: 800; letter-spacing: -.1px; }
 
-  main { padding: 26px 24px 40px; }
+  .status { display: flex; align-items: stretch; padding-left: 2px; margin-top: 15px; min-height: 62px; }
+  .trilho { position: relative; width: 16px; display: flex; align-items: center; justify-content: center; }
+  .trilho::before {
+    content: ""; position: absolute; left: 50%; top: 0; bottom: 0;
+    width: 2px; margin-left: -1px; background: var(--amarelo);
+  }
+  .bolinha {
+    position: relative; width: 14px; height: 14px; border-radius: 50%;
+    background: var(--amarelo); display: grid; place-items: center;
+  }
+  .status h2 { flex: 1; font-size: 18px; font-weight: 800; letter-spacing: -.1px; align-self: center; padding: 0 0 0 17px; }
+  .abrir { align-self: flex-start; padding: 2px; margin-top: 4px; transition: transform .2s; }
+  .abrir.aberto { transform: rotate(180deg); }
 
-  /* 2. Cartão de destaque */
+  .etapas { display: none; padding: 4px 0 4px 35px; font-size: 14px; color: var(--cinza); }
+  .etapas.aberto { display: block; }
+  .etapas li { list-style: none; padding: 4px 0; }
+  .etapas li.feito { color: var(--texto); font-weight: 600; }
+  .topo-fim { height: 19px; }
+
+  main { padding: 25px 27px 0 27px; flex: 1; }
+
+  /* ===== Cartão de retirada ===== */
   .cartao {
-    background: #fff; border-radius: 12px; box-shadow: 0 3px 10px rgba(0,0,0,.08);
-    padding: 26px 22px; display: flex; align-items: center; gap: 14px;
+    background: #fff; border-radius: 5px;
+    box-shadow: 0 1px 5px rgba(0,0,0,.2);
+    min-height: 103px; padding: 14px 16px 14px 18px;
+    display: flex; align-items: center; gap: 10px;
   }
-  .cartao .meio { flex: 1; }
-  .cartao small { font-size: 14px; color: var(--suave); display: block; }
-  .cartao strong { font-size: 22px; display: block; margin-top: 4px; }
-  .cartao .direita { font-size: 18px; font-weight: 700; }
+  .cartao h3 { font-size: 13.5px; font-weight: 400; }
+  .cartao p { max-width: 210px; font-size: 11.5px; color: var(--cinza); line-height: 16.5px; margin-top: 2px; }
 
-  /* 3. Frase com ícone no fim */
-  .frase { display: flex; align-items: center; gap: 8px; margin-top: 30px; font-size: 18px; font-weight: 600; }
+  /* ===== Número do pedido ===== */
+  .numero { display: flex; align-items: center; gap: 12px; margin-top: 26px; font-size: 14px; color: var(--cinza); white-space: nowrap; }
+  .numero b { color: var(--texto); }
+  .copiar { color: var(--cinza); }
 
-  /* 4. Item de lista com seta */
-  .item { display: flex; align-items: center; gap: 16px; margin-top: 34px; width: 100%; text-align: left; }
-  .item .meio { flex: 1; }
-  .item b { display: block; font-size: 18px; }
-  .item .sub { display: block; font-size: 15px; color: var(--suave); margin-top: 2px; }
+  /* ===== Lista "Your order" ===== */
+  .grupo { display: flex; align-items: center; margin-top: 27px; width: 100%; text-align: left; }
+  .foto { width: 22px; height: 22px; flex-shrink: 0; margin-left: -6px; margin-right: 13px; border-radius: 50%; background: #fbfbfb; }
+  .grupo .meio { flex: 1; }
+  .grupo b { display: block; font-size: 13.5px; font-weight: 800; }
+  .grupo .sub { display: block; font-size: 11.5px; color: var(--cinza); margin-top: 3px; }
+  .grupo .seta-lista { padding-right: 4px; transition: transform .2s; }
+  .grupo.fechado .seta-lista { transform: rotate(180deg); }
+  .itens { display: flex; justify-content: space-between; padding: 21px 20px 0 18px; font-size: 13.5px; }
+  .itens b { font-weight: 800; }
+  .itens.escondido { display: none; }
 
-  /* 5. Linha com dois pares */
-  .linha-dupla { display: flex; align-items: center; justify-content: space-between; margin-top: 26px; padding-left: 8px; }
-  .par { display: flex; align-items: center; gap: 8px; font-size: 17px; }
-  .etiqueta { background: #111; color: #fff; font-size: 13px; font-weight: 700; padding: 3px 7px; border-radius: 6px; }
+  .retirar { display: flex; align-items: center; margin-top: 25px; }
+  .retirar b { font-size: 13.5px; font-weight: 800; }
 
-  /* 6. Bloco com ícone e três textos */
-  .bloco { display: flex; gap: 18px; margin-top: 40px; }
-  .bloco small { font-size: 15px; color: var(--suave); display: block; }
-  .bloco p { font-size: 18px; font-weight: 600; margin-top: 12px; }
-  .bloco strong { font-size: 28px; font-weight: 800; display: block; margin-top: 10px; }
+  /* ===== Rodapé de ajuda ===== */
+  .ajuda { display: flex; padding: 80px 12px 14px; }
+  .ajuda .coluna { flex: 1; text-align: center; padding: 0 8px; }
+  .ajuda .coluna + .coluna { border-left: 1px solid var(--linha); }
+  .ajuda h4 { font-size: 13.5px; font-weight: 800; margin: 2px 0 6px; }
+  .ajuda a { color: var(--link); text-decoration: none; font-size: 13.5px; line-height: 18px; }
+  .ajuda .contato { display: inline-flex; align-items: center; gap: 13px; }
 
-  /* 7. Duas colunas com divisória */
-  .colunas { display: flex; margin-top: 36px; }
-  .coluna { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 10px; }
-  .coluna + .coluna { border-left: 1px solid #ddd; }
-  .coluna small { font-size: 15px; color: var(--suave); }
-  .coluna .grande { font-size: 28px; font-weight: 800; }
-  .coluna .par { font-size: 18px; font-weight: 600; }
+  .estudo { text-align: center; font-size: 10px; color: #c2c2c2; padding: 4px 0 10px; }
+
+  .aviso {
+    position: fixed; left: 50%; bottom: 30px; transform: translateX(-50%);
+    background: #292929; color: #fff; font-size: 13px; padding: 8px 14px; border-radius: 16px;
+    opacity: 0; transition: opacity .2s; pointer-events: none; white-space: nowrap;
+  }
+  .aviso.mostrar { opacity: 1; }
 </style>
 </head>
 <body>
 
-  <!-- 1. TOPO -->
+  <!-- ===== TOPO ===== -->
   <header class="topo">
     <div class="topo-linha1">
-      <button class="voltar" data-i18n-label="back" aria-label="Back">
-        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4l-8 8 8 8"/></svg>
+      <button data-i18n-label="back" aria-label="Back" onclick="history.back()">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#292929" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 2.5L6.5 12l9.5 9.5"/></svg>
       </button>
       <h1 data-i18n="title">Your order</h1>
     </div>
-    <div class="topo-linha2">
-      <div class="barra"></div>
-      <h2 data-i18n="status">Order on the way</h2>
-      <button class="seta" data-i18n-label="details" aria-label="See details">
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>
+
+    <div class="status">
+      <div class="trilho">
+        <span class="bolinha">
+          <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#292929" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+        </span>
+      </div>
+      <h2 data-i18n="status">Preparing your order</h2>
+      <button class="abrir" id="abrirEtapas" data-i18n-label="steps" aria-label="Order steps" aria-expanded="false">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9l7 7 7-7"/></svg>
       </button>
     </div>
+    <ul class="etapas" id="etapas">
+      <li class="feito" data-i18n="step1">Order received</li>
+      <li class="feito" data-i18n="step2">Preparing your order</li>
+      <li data-i18n="step3">Ready for pickup</li>
+    </ul>
+    <div class="topo-fim"></div>
   </header>
 
   <main>
-    <!-- 2. CARTÃO -->
+    <!-- ===== CARTÃO ===== -->
     <section class="cartao">
-      <span class="icone">
-        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l1.5-5h15L21 9"/><path d="M4 9v11h16V9"/><path d="M9 20v-6h6v6"/></svg>
-      </span>
-      <div class="meio">
-        <small data-i18n="store">Store</small>
-        <strong data-i18n="storeName">Central Optics</strong>
+      <svg width="30" height="30" viewBox="0 0 48 48" fill="none" stroke="#292929" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="21" cy="9" r="4" fill="#292929"/>
+        <path d="M14 13h11" />
+        <path d="M15 27v-9a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3l6 3" fill="#292929"/>
+        <path d="M6 27h36"/>
+        <path d="M9 27v14h30V27"/>
+        <path d="M13 34h22"/>
+      </svg>
+      <div>
+        <h3 data-i18n="pickupTitle">Counter pickup</h3>
+        <p data-i18n="pickupText">Pick up your order when you see your number on the screen</p>
       </div>
-      <div class="direita"><span data-i18n="rating">4.9</span> ★</div>
     </section>
 
-    <!-- 3. FRASE + ÍCONE -->
-    <div class="frase">
-      <span data-i18n="confirmed">Your order has been confirmed</span>
-      <span class="icone">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M7 12l3 3 7-7"/></svg>
-      </span>
+    <!-- ===== NÚMERO DO PEDIDO ===== -->
+    <div class="numero">
+      <span><span data-i18n="orderNo">Order nº</span> <span id="numInicio">7c2e1a9fd04b6e31a58f</span><b id="numFim">2d40</b></span>
+      <button class="copiar" id="copiar" data-i18n-label="copy" aria-label="Copy order number">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="1.5"/><path d="M5 15.5V5.5A1.5 1.5 0 0 1 6.5 4h10"/></svg>
+      </button>
     </div>
 
-    <!-- 4. ITEM DE LISTA -->
-    <button class="item">
-      <span class="icone">
-        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="14" r="4"/><circle cx="18" cy="14" r="4"/><path d="M10 14h4M2 12l2-5M22 12l-2-5"/></svg>
-      </span>
+    <!-- ===== LISTA ===== -->
+    <button class="grupo" id="grupo" aria-expanded="true">
+      <span class="foto"></span>
       <span class="meio">
-        <b data-i18n="product">Sunglasses</b>
-        <span class="sub" data-i18n="model">Aviator model</span>
+        <b data-i18n="yourOrder">Your order</b>
+        <span class="sub" data-i18n="products">1 product</span>
       </span>
-      <span class="seta">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>
+      <span class="seta-lista">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#292929" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>
       </span>
     </button>
-
-    <!-- 5. LINHA DUPLA -->
-    <div class="linha-dupla">
-      <div class="par"><span class="etiqueta">1x</span> <span data-i18n="frame">Gold frame</span></div>
-      <div class="par">
-        <span class="icone">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>
-        </span>
-        <span class="preco">$59.90</span>
-      </div>
+    <div class="itens" id="itens">
+      <b>1x</b>
+      <span data-i18n="points">3000 pts</span>
     </div>
 
-    <!-- 6. BLOCO -->
-    <section class="bloco">
-      <span class="icone">
-        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 4h14v11H1zM15 8h4l3 3v4h-7"/><circle cx="5.5" cy="18" r="2"/><circle cx="18.5" cy="18" r="2"/></svg>
-      </span>
-      <div>
-        <small data-i18n="delivery">Delivery</small>
-        <p data-i18n="address">123 Flower Street</p>
-        <strong data-i18n="eta">Arrives in 25 min</strong>
-      </div>
-    </section>
-
-    <!-- 7. DUAS COLUNAS -->
-    <section class="colunas">
-      <div class="coluna">
-        <small data-i18n="total">Total</small>
-        <span class="grande"><span class="preco">$59.90</span></span>
-      </div>
-      <div class="coluna">
-        <small data-i18n="payment">Payment</small>
-        <div class="par">
-          <span class="icone">
-            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg>
-          </span>
-          <span data-i18n="card">Card</span>
-        </div>
-      </div>
-    </section>
+    <div class="retirar">
+      <span class="foto"></span>
+      <b data-i18n="pickupAt">Pick up at</b>
+    </div>
   </main>
+
+  <!-- ===== AJUDA ===== -->
+  <footer>
+    <div class="ajuda">
+      <div class="coluna">
+        <h4 data-i18n="anyQuestion">Any question?</h4>
+        <a href="#" data-i18n="faq">Frequently Asked Questions</a>
+      </div>
+      <div class="coluna">
+        <h4 data-i18n="needHelp">Need help?</h4>
+        <a href="#" class="contato">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#292929" stroke-width="1.6" stroke-linejoin="round"><path d="M3 4h18v12h-9l-4 4v-4H3z"/><circle cx="8" cy="10" r=".9" fill="#292929"/><circle cx="12" cy="10" r=".9" fill="#292929"/><circle cx="16" cy="10" r=".9" fill="#292929"/></svg>
+          <span data-i18n="writeUs">Write to us</span>
+        </a>
+      </div>
+    </div>
+    <p class="estudo" data-i18n="study">Study project – app rebuild exercise</p>
+  </footer>
+
+  <div class="aviso" id="aviso"></div>
 
 <script>
   // Textos em inglês (padrão) e português (se o celular estiver em português)
   const textos = {
     en: {
-      back: "Back", details: "See details",
-      title: "Your order", status: "Order on the way",
-      store: "Store", storeName: "Central Optics",
-      confirmed: "Your order has been confirmed",
-      product: "Sunglasses", model: "Aviator model", frame: "Gold frame",
-      delivery: "Delivery", address: "123 Flower Street", eta: "Arrives in 25 min",
-      total: "Total", payment: "Payment", card: "Card",
-      price: "$59.90", rating: "4.9"
+      back: "Back", title: "Your order", status: "Preparing your order", steps: "Order steps",
+      step1: "Order received", step2: "Preparing your order", step3: "Ready for pickup",
+      pickupTitle: "Counter pickup", pickupText: "Pick up your order when you see your number on the screen",
+      orderNo: "Order nº", copy: "Copy order number", copied: "Order number copied",
+      yourOrder: "Your order", products: "1 product", points: "3000 pts", pickupAt: "Pick up at",
+      anyQuestion: "Any question?", faq: "Frequently Asked Questions",
+      needHelp: "Need help?", writeUs: "Write to us",
+      study: "Study project – app rebuild exercise"
     },
     pt: {
-      back: "Voltar", details: "Ver detalhes",
-      title: "Seu pedido", status: "Pedido a caminho",
-      store: "Loja", storeName: "Ótica Central",
-      confirmed: "Seu pedido foi confirmado",
-      product: "Óculos de sol", model: "Modelo Aviador", frame: "Armação dourada",
-      delivery: "Entrega", address: "Rua das Flores, 123", eta: "Chega em 25 min",
-      total: "Total", payment: "Pagamento", card: "Cartão",
-      price: "R$ 299,90", rating: "4,9"
+      back: "Voltar", title: "Seu pedido", status: "Preparando seu pedido", steps: "Etapas do pedido",
+      step1: "Pedido recebido", step2: "Preparando seu pedido", step3: "Pronto para retirar",
+      pickupTitle: "Retirada no balcão", pickupText: "Retire seu pedido quando vir seu número na tela",
+      orderNo: "Pedido nº", copy: "Copiar número do pedido", copied: "Número do pedido copiado",
+      yourOrder: "Seu pedido", products: "1 produto", points: "3000 pts", pickupAt: "Retirar em",
+      anyQuestion: "Alguma dúvida?", faq: "Perguntas Frequentes",
+      needHelp: "Precisa de ajuda?", writeUs: "Escreva-nos",
+      study: "Projeto de estudo – exercício de rebuild de app"
     }
   };
   // Para testar: index.html?lang=pt ou ?lang=en
@@ -204,7 +233,32 @@
   document.title = t.title;
   document.querySelectorAll("[data-i18n]").forEach(el => el.textContent = t[el.dataset.i18n]);
   document.querySelectorAll("[data-i18n-label]").forEach(el => el.setAttribute("aria-label", t[el.dataset.i18nLabel]));
-  document.querySelectorAll(".preco").forEach(el => el.textContent = t.price);
+
+  // Seta do topo: mostra/esconde as etapas do pedido
+  const abrir = document.getElementById("abrirEtapas");
+  abrir.addEventListener("click", () => {
+    const aberto = document.getElementById("etapas").classList.toggle("aberto");
+    abrir.classList.toggle("aberto", aberto);
+    abrir.setAttribute("aria-expanded", aberto);
+  });
+
+  // "Your order": abre/fecha os itens
+  const grupo = document.getElementById("grupo");
+  grupo.addEventListener("click", () => {
+    const fechado = document.getElementById("itens").classList.toggle("escondido");
+    grupo.classList.toggle("fechado", fechado);
+    grupo.setAttribute("aria-expanded", !fechado);
+  });
+
+  // Copiar número do pedido
+  document.getElementById("copiar").addEventListener("click", async () => {
+    const num = document.getElementById("numInicio").textContent + document.getElementById("numFim").textContent;
+    try { await navigator.clipboard.writeText(num); } catch (e) {}
+    const aviso = document.getElementById("aviso");
+    aviso.textContent = t.copied;
+    aviso.classList.add("mostrar");
+    setTimeout(() => aviso.classList.remove("mostrar"), 1600);
+  });
 </script>
 </body>
 </html>
