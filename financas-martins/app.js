@@ -1750,10 +1750,10 @@
     X.utils.book_append_sheet(wb, sheetFrom(resumo, [26, 18, 20, 13, 16, 16, 16], [4, 5, 6], [], 2), 'Resumo');
     if (db.invest?.holdings?.length) {
       const rows = [['Aplicação', 'Tipo', 'Rende pelo', 'Taxa', 'Valor investido', 'Renda por mês (estimada)']];
-      for (const h of db.invest.holdings) rows.push([h.name, h.kind === 'fixa' ? 'Renda fixa' : 'Renda variável', h.kind === 'fixa' ? INDEXES[h.index]?.name || '' : 'Média de proventos', h.kind === 'fixa' ? `${String(h.rate).replace('.', ',')}${INDEXES[h.index]?.unit || ''}` : '', h.amount || 0, r2(holdingMonthly(h))]);
+      for (const h of invCfg().holdings) rows.push([h.name, h.kind === 'fixa' ? 'Renda fixa' : 'Renda variável', h.kind === 'fixa' ? INDEXES[h.index]?.name || '' : '% ao ano', h.kind === 'fixa' ? `${String(h.rate).replace('.', ',')}${INDEXES[h.index]?.unit || ''}` : `${String(h.rate).replace('.', ',')}% a.a.`, h.amount || 0, r2(holdingMonthly(h))]);
       const tt = invTotals(); rows.push([], ['Total', '', '', '', tt.amount, tt.monthly]);
-      const prov = db.invest.holdings.filter(h => h.kind === 'variavel').flatMap(h => (h.history || []).map(x => [h.name, x.m, x.v]));
-      if (prov.length) { rows.push([], ['Proventos lançados', 'Mês', 'Valor']); prov.sort((a, b) => a[1].localeCompare(b[1])).forEach(r => rows.push([r[0], r[1], r[2]])); }
+      const aps = invCfg().holdings.flatMap(h => (h.aportes || []).map(x => [h.name, toDate(x.d), x.v]));
+      if (aps.length) { rows.push([], ['O que você investiu', 'Data', 'Valor']); aps.sort((a, b) => a[1] - b[1]).forEach(r => rows.push(r)); }
       X.utils.book_append_sheet(wb, sheetFrom(rows, [28, 16, 20, 14, 18, 22], [2, 4, 5]), 'Investimentos');
     }
 
@@ -2819,9 +2819,24 @@
     ipca: { name: 'IPCA +', lbl: 'IPCA + (% ao ano)', unit: '% + IPCA', def: 6 },
     pre: { name: 'Prefixado', lbl: 'Taxa (% ao ano)', unit: '% a.a.', def: 12 },
   };
-  const invCfg = () => (db.invest ||= { holdings: [], rates: { cdi: 14.9, selic: 15, ipca: 4.5 }, count: { on: false, pct: 100 }, addToWealth: false });
+  const invCfg = () => { const iv = (db.invest ||= { holdings: [], rates: { cdi: 14.9, selic: 15, ipca: 4.5 }, count: { on: false, pct: 100 }, addToWealth: false }); if (!iv.aportesV51) { iv.holdings.forEach(migrateHolding); iv.aportesV51 = true; } return iv; };
+  // cada aplicação = lista do que você investiu (aportes). O total é a soma; o rendimento sai da porcentagem.
+  const aportesOf = h => (h.aportes || []).slice().sort((a, b) => a.d.localeCompare(b.d));
+  const investedOf = h => r2((h.aportes || []).reduce((a, x) => a + (+x.v || 0), 0));
+  function migrateHolding(h) {
+    if (!h.aportes) h.aportes = (+h.amount > 0) ? [{ id: uid(), d: (h.since || todayStr()), v: r2(+h.amount) }] : [];
+    if (h.kind === 'variavel' && h.rate == null) {
+      // antes: média de proventos; agora: % ao ano equivalente sobre o valor investido
+      const hist = (h.history || []).filter(x => x.v > 0), avg = hist.length ? hist.reduce((a, x) => a + x.v, 0) / hist.length : (+h.avg || 0);
+      const amt = investedOf(h);
+      h.rate = amt > 0 && avg > 0 ? Math.round((Math.pow(1 + avg / amt, 12) - 1) * 1000) / 10 : 10;
+    }
+    h.amount = investedOf(h);
+    return h;
+  }
   function holdingAnnual(h) {
     const r = invCfg().rates, x = (+h.rate || 0) / 100;
+    if (h.kind === 'variavel') return x;
     if (h.index === 'cdi') return (+r.cdi / 100) * x;
     if (h.index === 'selic') return (+r.selic / 100) * x;
     if (h.index === 'ipca') return (1 + +r.ipca / 100) * (1 + x) - 1;
@@ -2837,7 +2852,7 @@
   }
   const monthShort = m => `${MES[+m.slice(5, 7) - 1]}/${m.slice(2, 4)}`;
   const pct1 = v => (v * 100).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%';
-  const holdingMonthly = h => h.kind === 'fixa' ? (+h.amount || 0) * (Math.pow(1 + holdingAnnual(h), 1 / 12) - 1) : provAvg(h);
+  const holdingMonthly = h => (+h.amount || 0) * (Math.pow(1 + holdingAnnual(h), 1 / 12) - 1);
   function invTotals() {
     const hs = invCfg().holdings;
     const fixa = hs.filter(h => h.kind === 'fixa'), vari = hs.filter(h => h.kind === 'variavel');
@@ -2892,7 +2907,7 @@
     const reinv = r2(tt.monthly - cnt);
     const invTag = reinv > 0 ? ['re', cnt > 0 ? 'parte reinvestida' : 'reinvestido'] : ['on', 'no dia a dia'];
     if (iv.holdings.some(h => h.kind === 'fixa')) lines.push(row('trend', '#38d9a9', 'Renda fixa', `rendimento estimado de ${fmt(tt.fixaAmt)}`, tt.fixaM, invTag));
-    if (iv.holdings.some(h => h.kind === 'variavel')) lines.push(row('wallet', '#d4fc79', 'Renda variável', `média de proventos de ${fmt(tt.varAmt)}`, tt.varM, invTag));
+    if (iv.holdings.some(h => h.kind === 'variavel')) lines.push(row('wallet', '#d4fc79', 'Renda variável', `rendimento estimado de ${fmt(tt.varAmt)}`, tt.varM, invTag));
     const pctv = iv.count?.pct ?? 100;
     el.innerHTML = `<div class="card consol">
       <div class="card-head"><div><h3>Quanto você recebe por mês</h3><p>Dinheiro e vale ficam separados, cada coisa no seu lugar</p></div></div>
@@ -2942,50 +2957,44 @@
     renderConsol($('#consol-inv'));
     renderAporte(proj, tt);
     const item = h => {
-      const m = holdingMonthly(h);
-      const nh = (h.history || []).filter(x => x.v > 0).length;
-      const sub = h.kind === 'fixa' ? `${String(h.rate ?? '').replace('.', ',')}${INDEXES[h.index]?.unit || ''} · ${pct1(holdingAnnual(h))} ao ano` : (nh ? `média automática de ${nh} ${nh === 1 ? 'mês' : 'meses'}` : 'média informada por você');
-      const btn = `<button class="inc-item" data-inv="${h.id}"><span class="tile" style="background:${alpha(h.kind === 'fixa' ? '#38d9a9' : '#d4fc79', .14)};color:${h.kind === 'fixa' ? '#38d9a9' : '#d4fc79'}">${svg(h.kind === 'fixa' ? 'trend' : 'wallet')}</span>
-        <span class="grow"><b>${esc(h.name)}</b><small>${fmt(+h.amount || 0)} · ${sub}</small></span><span class="inv-m"><b>${fmt(m)}</b><small>por mês</small></span></button>`;
-      if (h.kind !== 'variavel') return btn;
-      const cur = (h.history || []).find(x => x.m === todayStr().slice(0, 7));
-      return `<div class="inv-row">${btn}<button class="quick-prov" data-qprov="${h.id}">${cur ? `${MES_LONGO[new Date().getMonth()].replace(/^./, c => c.toUpperCase())}: ${fmt(cur.v)} · somar mais` : `+ Lançar ${MES_LONGO[new Date().getMonth()]}`}</button></div>`;
+      const m = holdingMonthly(h), ap = aportesOf(h), last = ap[ap.length - 1];
+      const sub = h.kind === 'fixa' ? `${String(h.rate ?? '').replace('.', ',')}${INDEXES[h.index]?.unit || ''} · ${pct1(holdingAnnual(h))} ao ano` : `${pct1(holdingAnnual(h))} ao ano`;
+      return `<div class="inv-row"><button class="inc-item" data-inv="${h.id}"><span class="tile" style="background:${alpha(h.kind === 'fixa' ? '#38d9a9' : '#d4fc79', .14)};color:${h.kind === 'fixa' ? '#38d9a9' : '#d4fc79'}">${svg(h.kind === 'fixa' ? 'trend' : 'wallet')}</span>
+        <span class="grow"><b>${esc(h.name)}</b><small>${fmt(+h.amount || 0)} investidos · ${sub}</small></span><span class="inv-m"><b>${fmt(m)}</b><small>por mês</small></span></button>
+        <button class="quick-prov" data-qap="${h.id}">+ Investi${last ? ` <small>· último: ${fmt(last.v)} em ${shortDate(last.d)}</small>` : ''}</button></div>`;
     };
     const hs = iv.holdings;
-    $('#inv-fixa').innerHTML = hs.filter(h => h.kind === 'fixa').map(item).join('') || `<button class="inc-empty" data-addinv="fixa">CDB, Tesouro, LCI/LCA, poupança… O rendimento é calculado pela taxa (CDI, Selic, IPCA+ ou prefixado).</button>`;
-    $('#inv-variavel').innerHTML = hs.filter(h => h.kind === 'variavel').map(item).join('') || `<button class="inc-empty" data-addinv="variavel">Ações, FIIs, ETFs… Lance os proventos de cada mês e o app mostra a média e a evolução.</button>`;
+    $('#inv-fixa').innerHTML = hs.filter(h => h.kind === 'fixa').map(item).join('') || `<button class="inc-empty" data-addinv="fixa">CDB, Tesouro, LCI/LCA, poupança… Declare quanto investiu; o rendimento sai da taxa (CDI, Selic, IPCA+ ou prefixado).</button>`;
+    $('#inv-variavel').innerHTML = hs.filter(h => h.kind === 'variavel').map(item).join('') || `<button class="inc-empty" data-addinv="variavel">Ações, FIIs, ETFs… Declare quanto investiu e quanto rende ao ano (%).</button>`;
     $$('#view-invest [data-addinv]').forEach(b => { b.onclick = () => openInv(null, b.dataset.addinv); });
     $$('#view-invest [data-inv]').forEach(b => b.addEventListener('click', () => openInv(hs.find(h => h.id === b.dataset.inv))));
-    $$('#view-invest [data-qprov]').forEach(b => b.addEventListener('click', async () => {
-      const h = hs.find(x => x.id === b.dataset.qprov); if (!h) return;
-      const m = todayStr().slice(0, 7), mesNome = MES_LONGO[+m.slice(5) - 1];
-      const val = await askText({ title: `Quanto ${h.name} rendeu em ${mesNome}?`, text: 'Dividendos, rendimentos e JCP do mês. Se já lançou algo neste mês, o valor é somado.', icon: 'wallet', ok: 'Lançar', input: { placeholder: 'R$ 0,00' } });
+    $$('#view-invest [data-qap]').forEach(b => b.addEventListener('click', async () => {
+      const h = hs.find(x => x.id === b.dataset.qap); if (!h) return;
+      const val = await askText({ title: `Quanto você investiu em ${h.name}?`, text: 'Esse valor soma no total investido (com a data de hoje). Para outra data, abra a aplicação.', icon: 'trend', ok: 'Somar', input: { placeholder: 'R$ 0,00', mode: 'decimal' } });
       if (!val) return;
       const v = Parsers.parseAmount(val);
       if (!isFinite(v) || v <= 0) { toast('Valor inválido'); return; }
-      h.history ||= [];
-      const ex = h.history.find(x => x.m === m);
-      if (ex) ex.v = r2(ex.v + v); else h.history.push({ m, v: r2(v) });
+      (h.aportes ||= []).push({ id: uid(), d: todayStr(), v: r2(v) });
+      h.amount = investedOf(h);
       save(); render();
-      const n = h.history.filter(x => x.v > 0).length;
-      toast(`${fmt(v)} lançado · média agora ${fmt(provAvg(h))} (${n} ${n === 1 ? 'mês' : 'meses'})`);
+      toast(`${fmt(v)} investido em ${h.name} · total ${fmt(h.amount)}`);
     }));
     $('#rate-cdi').value = String(iv.rates.cdi).replace('.', ',');
     $('#rate-selic').value = String(iv.rates.selic).replace('.', ',');
     $('#rate-ipca').value = String(iv.rates.ipca).replace('.', ',');
-    // gráfico: renda fixa estimada + proventos lançados, últimos 12 meses
+    // gráfico: quanto você investiu em cada mês (renda fixa e variável), últimos 12 meses
     const months = []; const now = new Date();
     for (let i = 11; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); months.push(`${d.getFullYear()}-${pad(d.getMonth() + 1)}`); }
-    const prov = {}; hs.filter(h => h.kind === 'variavel').forEach(h => (h.history || []).forEach(x => { prov[x.m] = (prov[x.m] || 0) + x.v; }));
+    const byM = kind => months.map(k => r2(hs.filter(h => h.kind === kind).reduce((a, h) => a + (h.aportes || []).filter(x => x.d.slice(0, 7) === k).reduce((b, x) => b + x.v, 0), 0)));
     const A1 = themeAccent();
     setChart('inv', $('#chart-inv'), {
       type: 'bar',
       data: { labels: months.map(monthLabel), datasets: [
-        { label: 'Renda fixa (estimado)', data: months.map(() => tt.fixaM), backgroundColor: 'rgba(56,217,169,0.75)', borderRadius: 4, borderSkipped: false, maxBarThickness: 22 },
-        { label: 'Proventos', data: months.map(k => r2(prov[k] || 0)), backgroundColor: A1, borderRadius: 4, borderSkipped: false, maxBarThickness: 22 },
+        { label: 'Renda fixa', data: byM('fixa'), backgroundColor: 'rgba(56,217,169,0.75)', borderRadius: 4, borderSkipped: false, maxBarThickness: 22 },
+        { label: 'Renda variável', data: byM('variavel'), backgroundColor: A1, borderRadius: 4, borderSkipped: false, maxBarThickness: 22 },
       ] },
       options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
-        plugins: { legend: { display: false }, tooltip: { ...tooltip, callbacks: { title: it => { const k = months[it[0].dataIndex]; return `${MES_LONGO[+k.slice(5) - 1]} de ${k.slice(0, 4)}`; }, label: c => `${c.dataset.label}: ${fmt(c.parsed.y)}`, footer: it => `Total: ${fmt(it.reduce((a, c) => a + c.parsed.y, 0))}` } } },
+        plugins: { legend: { display: false }, tooltip: { ...tooltip, callbacks: { title: it => { const k = months[it[0].dataIndex]; return `${MES_LONGO[+k.slice(5) - 1]} de ${k.slice(0, 4)}`; }, label: c => `${c.dataset.label}: ${fmt(c.parsed.y)}`, footer: it => `Investido no mês: ${fmt(it.reduce((a, c) => a + c.parsed.y, 0))}` } } },
         scales: { x: { ...axes().x, stacked: true }, y: { ...axes().y, stacked: true } } },
     });
   }
@@ -3023,43 +3032,39 @@
   // abas dentro de Investimentos
   let invTab = 'pat';
   $('#inv-tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; invTab = b.dataset.tab; renderInvest(); window.scrollTo({ top: 0 }); });
-  $('#pat-fixa').addEventListener('click', () => { const iv = invCfg(); iv.patFixa = !iv.patFixa; save(); renderInvest(); toast(iv.patFixa ? 'Rendimento da renda fixa incluído' : 'Só proventos e dividendos'); });
+
 
   /* ---------- Patrimônio: cresce todo dia com os proventos ----------
      Proventos do mês ÷ dias do mês, somados ao patrimônio a cada dia.
      No mês seguinte os proventos acompanham o patrimônio (500 → 510 → …). Aporte do salário não entra. */
+  // patrimônio dia a dia: cada aporte entra na data dele e rende pela porcentagem da aplicação
   function patrimonyCalc(monthsAhead = 12) {
-    const iv = invCfg(), hs = iv.holdings;
-    const base = r2(hs.reduce((a, h) => a + (+h.amount || 0), 0));
-    const P0 = r2(hs.filter(h => h.kind === 'variavel').reduce((a, h) => a + provAvg(h), 0) + (iv.patFixa ? hs.filter(h => h.kind === 'fixa').reduce((a, h) => a + holdingMonthly(h), 0) : 0));
-    const today = todayStr();
-    if (!iv.patStart || iv.patStart > today) { iv.patStart = today; save(); }
-    const start = iv.patStart;
-    const endD = new Date(+today.slice(0, 4), +today.slice(5, 7) - 1 + monthsAhead + 1, 0);
-    const end = ds(endD);
-    let pat = base, month = null, monthP = P0;
-    const days = [], months = [];
+    const hs = invCfg().holdings, today = todayStr();
+    const all = hs.flatMap(h => (h.aportes || []).map(x => ({ ...x, h })));
+    const start = all.length ? all.reduce((a, x) => x.d < a ? x.d : a, today) : today;
+    const end = ds(new Date(+today.slice(0, 4), +today.slice(5, 7) - 1 + monthsAhead + 1, 0));
+    const bal = new Map(hs.map(h => [h.id, 0])), dRate = new Map(hs.map(h => [h.id, Math.pow(1 + holdingAnnual(h), 1 / 365) - 1]));
+    const byDay = {}; for (const x of all) (byDay[x.d] ||= []).push(x);
+    const days = [], months = []; let month = null, invested = 0;
     for (let d = start; d <= end; d = addDays(d, 1)) {
       const k = d.slice(0, 7);
-      if (k !== month) {
-        if (month) months[months.length - 1].end = r2(pat);
-        // no começo de cada mês, os proventos acompanham o tamanho do patrimônio
-        monthP = month && base > 0 ? r2(P0 * pat / base) : P0;
-        month = k; months.push({ k, prov: monthP, perDay: r2(monthP / dimOf(d)), dim: dimOf(d), startPat: r2(pat) });
-      }
-      const daily = monthP / dimOf(d);
-      pat += daily;
-      days.push({ d, pat: r2(pat), daily: r2(daily), future: d > today });
+      if (k !== month) { month = k; months.push({ k, aportes: 0, rend: 0, startPat: r2([...bal.values()].reduce((a, v) => a + v, 0)) }); }
+      const M = months[months.length - 1];
+      let rend = 0;
+      for (const h of hs) { const b = bal.get(h.id), g = b * dRate.get(h.id); rend += g; bal.set(h.id, b + g); }
+      for (const x of byDay[d] || []) { bal.set(x.h.id, bal.get(x.h.id) + x.v); invested += x.v; M.aportes += x.v; }
+      M.rend += rend;
+      const pat = [...bal.values()].reduce((a, v) => a + v, 0);
+      days.push({ d, pat: r2(pat), daily: r2(rend), invested: r2(invested), future: d > today });
     }
-    if (months.length) months[months.length - 1].end = r2(pat);
-    const todayRow = days.find(x => x.d === today) || { pat: base, daily: 0 };
-    return { base, P0, start, days, months, today: todayRow, gained: r2(todayRow.pat - base) };
+    months.forEach((m, i) => { m.aportes = r2(m.aportes); m.rend = r2(m.rend); m.end = r2(months[i + 1] ? months[i + 1].startPat : days[days.length - 1].pat); });
+    const todayRow = days.find(x => x.d === today) || { pat: 0, daily: 0, invested: 0 };
+    return { start, days, months, today: todayRow, invested: todayRow.invested, gained: r2(todayRow.pat - todayRow.invested) };
   }
   function renderPatrimony() {
     const iv = invCfg();
-    $('#pat-fixa').classList.toggle('on', !!iv.patFixa);
     if (!iv.holdings.length) {
-      $('#pat-hero').innerHTML = `<span class="hero-label">Patrimônio em investimentos</span><div class="inc-big">${fmt(0)}</div><p class="pat-empty">Cadastre suas aplicações na aba <b>Investimentos</b>. Na renda variável, lance os proventos de cada mês: eles fazem o patrimônio crescer todo dia aqui.</p>`;
+      $('#pat-hero').innerHTML = `<span class="hero-label">Patrimônio em investimentos</span><div class="inc-big">${fmt(0)}</div><p class="pat-empty">Cadastre suas aplicações na aba <b>Investimentos</b> e vá declarando quanto investiu: o patrimônio cresce aqui com o rendimento de cada aporte.</p>`;
       $('#pat-table').innerHTML = ''; setChart('pat', $('#chart-pat'), { type: 'line', data: { labels: [], datasets: [] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } } });
       return;
     }
@@ -3069,16 +3074,15 @@
     $('#pat-hero').innerHTML = `
       <div class="hero-head"><span class="hero-label">Patrimônio em investimentos</span><span class="chip-delta">+${fmt(pc.today.daily)} hoje</span></div>
       <div class="inc-big">${fmt(pc.today.pat)}</div>
-      <p class="pat-sub">Começou em ${fmt(pc.base)} no dia ${shortDate(pc.start)} · já cresceu ${fmt(pc.gained)} com ${iv.patFixa ? 'proventos e renda fixa' : 'proventos'}</p>
+      <p class="pat-sub">Você investiu ${fmt(pc.invested)} desde ${shortDate(pc.start)} · já rendeu ${fmt(pc.gained)}</p>
       <div class="hero-row">
-        <div><small>Proventos do mês</small><b>${fmt(cur?.prov || 0)}</b></div>
-        <div><small>Por dia</small><b>${fmt(cur?.perDay || 0)}</b></div>
-        <div><small>Mês que vem</small><b>${fmt(next?.prov || 0)}</b></div>
+        <div><small>Investido no mês</small><b>${fmt(cur?.aportes || 0)}</b></div>
+        <div><small>Rendeu no mês</small><b>${fmt(cur?.rend || 0)}</b></div>
+        <div><small>Mês que vem rende</small><b>${fmt(next?.rend || 0)}</b></div>
       </div>`;
-    // tabela: próximos meses
-    const rows = pc.months.filter(m => m.k >= todayStr().slice(0, 7)).slice(0, 13);
-    $('#pat-table').innerHTML = `<div class="pt-row pt-head"><span>Mês</span><span>Proventos</span><span>Por dia</span><span>Patrimônio no fim</span></div>` +
-      rows.map((m, i) => `<div class="pt-row ${i === 0 ? 'now' : ''}"><span>${i === 0 ? 'Este mês' : `${MES[+m.k.slice(5) - 1]}/${m.k.slice(2, 4)}`}</span><span>${fmt(m.prov)}</span><span>${fmt(m.perDay)} <small>÷${m.dim}</small></span><b>${fmt(m.end)}</b></div>`).join('');
+    const rows = pc.months.filter(m => m.k >= addMonths(todayStr().slice(0, 7), -5)).slice(0, 18);
+    $('#pat-table').innerHTML = `<div class="pt-row pt-head"><span>Mês</span><span>Investiu</span><span>Rendeu</span><span>Patrimônio no fim</span></div>` +
+      rows.map(m => { const now = m.k === todayStr().slice(0, 7); return `<div class="pt-row ${now ? 'now' : ''} ${m.k > todayStr().slice(0, 7) ? 'fut' : ''}"><span>${now ? 'Este mês' : `${MES[+m.k.slice(5) - 1]}/${m.k.slice(2, 4)}`}</span><span>${m.aportes ? fmt(m.aportes) : '—'}</span><span>${fmt(m.rend)}</span><b>${fmt(m.end)}</b></div>`; }).join('');
     // gráfico: até hoje (cheio) + projeção (tracejado)
     const t0 = addDays(todayStr(), -60), t1 = addDays(todayStr(), 90);
     const D = pc.days.filter(x => x.d >= t0 && x.d <= t1), A1 = themeAccent();
@@ -3096,51 +3100,36 @@
     });
   }
 
-  const invEd = { editing: null, kind: 'fixa', index: 'cdi', history: [] };
+  const invEd = { editing: null, kind: 'fixa', index: 'cdi', aportes: [] };
   function openInv(h, kind) {
     invEd.editing = h || null;
     invEd.kind = h?.kind || kind || 'fixa';
     invEd.index = h?.index || 'cdi';
-    invEd.history = (h?.history || []).map(x => ({ ...x }));
+    invEd.aportes = (h?.aportes || []).map(x => ({ ...x }));
     $('#inv-title').textContent = h ? 'Editar aplicação' : 'Nova aplicação';
     $('#inv-name').value = h?.name || '';
-    const money = v => v ? (+v).toFixed(2).replace('.', ',') : '';
-    $('#inv-amount').value = money(h?.amount);
-    $('#inv-rate').value = h?.rate != null ? String(h.rate).replace('.', ',') : String(INDEXES[invEd.index].def);
-    $('#inv-avg').value = money(h?.avg);
-    const d = new Date(); $('#prov-month').value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; $('#prov-value').value = '';
+    $('#inv-rate').value = h?.rate != null ? String(h.rate).replace('.', ',') : String(invEd.kind === 'variavel' ? 10 : INDEXES[invEd.index].def);
+    $('#ap-date').value = todayStr(); $('#ap-value').value = '';
     syncFieldBtns();
     $('#inv-delete').classList.toggle('hidden', !h);
     syncInv();
     $('#inv-sheet').classList.remove('hidden'); $('#inv-backdrop').classList.remove('hidden');
   }
   const closeInv = () => { $('#inv-sheet').classList.add('hidden'); $('#inv-backdrop').classList.add('hidden'); };
-  function draftHolding() {
-    return { kind: invEd.kind, index: invEd.index, amount: Parsers.parseAmount($('#inv-amount').value) || 0, rate: Parsers.parseAmount($('#inv-rate').value) || 0, avg: Parsers.parseAmount($('#inv-avg').value) || 0, history: invEd.history };
-  }
+  const draftHolding = () => ({ kind: invEd.kind, index: invEd.kind === 'fixa' ? invEd.index : null, rate: Parsers.parseAmount($('#inv-rate').value) || 0, aportes: invEd.aportes, amount: r2(invEd.aportes.reduce((a, x) => a + x.v, 0)) });
   function syncInv() {
     $$('#inv-kind button').forEach(b => b.classList.toggle('active', b.dataset.k === invEd.kind));
     $('#inv-fixa-box').classList.toggle('hidden', invEd.kind !== 'fixa');
-    $('#inv-var-box').classList.toggle('hidden', invEd.kind !== 'variavel');
     $('#inv-index').innerHTML = Object.entries(INDEXES).map(([k, x]) => `<button type="button" class="pick ${invEd.index === k ? 'on' : ''}" data-ix="${k}">${x.name}</button>`).join('');
-    $('#inv-rate-lbl').textContent = INDEXES[invEd.index].lbl;
-    const hist = [...invEd.history].sort((a, b) => b.m.localeCompare(a.m));
-    const filled = hist.filter(x => x.v > 0);
-    $('#inv-avg-lbl').classList.toggle('hidden', filled.length > 0);
-    $('#avg-box').classList.toggle('hidden', !filled.length);
-    if (filled.length) {
-      const avg = filled.reduce((a, x) => a + x.v, 0) / filled.length;
-      const months = [...filled].reverse().map(x => monthShort(x.m));
-      $('#avg-box').innerHTML = `<small>Média automática</small><b>${fmt(avg)} <span>por mês</span></b><span class="avg-from">${filled.length === 1 ? `só ${months[0]} por enquanto; a média se ajusta conforme você lança os próximos meses` : `média de ${filled.length} meses: ${months.length > 6 ? months.slice(0, 2).join(', ') + ' … ' + months.slice(-2).join(', ') : months.join(', ')}`}</span>`;
-    }
-    $('#prov-list').innerHTML = hist.map(x => `<div class="prov-row"><span>${MES_LONGO[+x.m.slice(5) - 1].replace(/^./, c => c.toUpperCase())} de ${x.m.slice(0, 4)}</span><b>${fmt(x.v)}</b><button type="button" data-rmprov="${x.m}" aria-label="Remover">×</button></div>`).join('') || `<p class="empty-note" style="padding:4px 2px">Nenhum provento lançado ainda.</p>`;
-    $$('#prov-list [data-rmprov]').forEach(b => b.addEventListener('click', () => { invEd.history = invEd.history.filter(x => x.m !== b.dataset.rmprov); syncInv(); }));
-    const h = draftHolding(), m = holdingMonthly(h);
-    $('#inv-preview').textContent = invEd.kind === 'fixa'
-      ? (h.amount ? `Rende cerca de ${fmt(m)} por mês (${pct1(holdingAnnual(h))} ao ano, bruto, antes do IR).` : '')
-      : (m ? `${h.amount ? `Rende ${pct1(m * 12 / h.amount)} ao ano sobre o valor investido.` : ''}` : 'Lance quanto rendeu em cada mês (ou informe uma média).');
+    $('#inv-rate-lbl').textContent = invEd.kind === 'fixa' ? INDEXES[invEd.index].lbl : 'Quanto rende ao ano (%)';
+    const ap = [...invEd.aportes].sort((a, b) => b.d.localeCompare(a.d)), h = draftHolding();
+    $('#ap-total').innerHTML = `<span>Total investido</span><b>${fmt(h.amount)}</b>`;
+    $('#ap-list').innerHTML = ap.map(x => `<div class="prov-row"><span>${shortDate(x.d)}</span><b>${fmt(x.v)}</b><button type="button" data-rmap="${x.id}" aria-label="Remover">×</button></div>`).join('') || `<p class="empty-note" style="padding:4px 2px">Nenhum valor declarado ainda. Digite quanto investiu e toque em Somar.</p>`;
+    $$('#ap-list [data-rmap]').forEach(b => b.addEventListener('click', () => { invEd.aportes = invEd.aportes.filter(x => x.id !== b.dataset.rmap); syncInv(); }));
+    const m = holdingMonthly(h);
+    $('#inv-preview').textContent = h.amount ? `Rende cerca de ${fmt(m)} por mês (${pct1(holdingAnnual(h))} ao ano, bruto, antes do IR).` : '';
   }
-  $('#inv-kind').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; invEd.kind = b.dataset.k; syncInv(); });
+  $('#inv-kind').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const was = invEd.kind; invEd.kind = b.dataset.k; if (was !== invEd.kind && !invEd.editing) $('#inv-rate').value = String(invEd.kind === 'variavel' ? 10 : INDEXES[invEd.index].def); syncInv(); });
   $('#inv-index').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     const prevDef = INDEXES[invEd.index].def;
@@ -3148,31 +3137,31 @@
     if (!$('#inv-rate').value || Parsers.parseAmount($('#inv-rate').value) === prevDef) $('#inv-rate').value = String(INDEXES[invEd.index].def);
     syncInv();
   });
-  ['#inv-amount', '#inv-rate', '#inv-avg'].forEach(k => $(k).addEventListener('input', syncInv));
-  $('#prov-add').addEventListener('click', () => {
-    const m = $('#prov-month').value, v = Parsers.parseAmount($('#prov-value').value);
-    if (!m) { toast('Escolha o mês'); return; }
-    if (!isFinite(v) || v <= 0) { $('#prov-value').focus(); toast('Digite o valor recebido'); return; }
-    const ex = invEd.history.find(x => x.m === m);
-    if (ex) ex.v = r2(ex.v + v); else invEd.history.push({ m, v: r2(v) });
-    $('#prov-value').value = ''; syncInv();
-  });
+  $('#inv-rate').addEventListener('input', syncInv);
+  const addAporte = () => {
+    const d = $('#ap-date').value || todayStr(), v = Parsers.parseAmount($('#ap-value').value);
+    if (!isFinite(v) || v <= 0) { $('#ap-value').focus(); toast('Digite quanto investiu'); return false; }
+    invEd.aportes.push({ id: uid(), d, v: r2(v) });
+    $('#ap-value').value = ''; syncInv(); return true;
+  };
+  $('#ap-add').addEventListener('click', addAporte);
+  $('#ap-value').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addAporte(); } });
   $('#inv-close').addEventListener('click', closeInv);
   $('#inv-backdrop').addEventListener('click', closeInv);
   $('#inv-delete').addEventListener('click', async () => {
-    if (!invEd.editing || !(await ask({ title: `Excluir “${invEd.editing.name}”?`, text: 'Os proventos lançados nela também saem.', ok: 'Excluir', danger: true }))) return;
-    invCfg().holdings = invCfg().holdings.filter(h => h.id !== invEd.editing.id); invCfg().patStart = todayStr(); save(); closeInv(); render(); toast('Aplicação excluída');
+    if (!invEd.editing || !(await ask({ title: `Excluir “${invEd.editing.name}”?`, text: 'Os valores investidos declarados nela também saem.', ok: 'Excluir', danger: true }))) return;
+    invCfg().holdings = invCfg().holdings.filter(h => h.id !== invEd.editing.id); save(); closeInv(); render(); toast('Aplicação excluída');
   });
   $('#inv-sheet').addEventListener('submit', e => {
     e.preventDefault();
+    if (Parsers.parseAmount($('#ap-value').value) > 0) addAporte(); // digitou e não tocou em Somar: soma também
     const h = draftHolding();
     const name = $('#inv-name').value.trim() || (h.kind === 'fixa' ? `Renda fixa (${INDEXES[h.index].name})` : 'Renda variável');
-    if (!(h.amount > 0) && !(h.kind === 'variavel' && (h.history.length || h.avg))) { $('#inv-amount').focus(); toast('Digite quanto tem investido'); return; }
-    const data = { name, kind: h.kind, amount: r2(h.amount), index: h.kind === 'fixa' ? h.index : null, rate: h.kind === 'fixa' ? h.rate : null, avg: h.kind === 'variavel' ? h.avg : null, history: h.kind === 'variavel' ? h.history : [] };
+    if (!(h.amount > 0)) { $('#ap-value').focus(); toast('Digite quanto investiu'); return; }
+    const data = { name, kind: h.kind, index: h.index, rate: h.rate, aportes: h.aportes, amount: h.amount };
     const iv = invCfg();
     if (invEd.editing) Object.assign(iv.holdings.find(x => x.id === invEd.editing.id), data); else iv.holdings.push({ id: uid(), ...data });
-    iv.patStart = todayStr();
-    save(); closeInv(); render(); toast(`${name}: ${fmt(holdingMonthly(data))} por mês`);
+    save(); closeInv(); render(); toast(`${name}: ${fmt(h.amount)} investidos · ${fmt(holdingMonthly(data))} por mês`);
   });
 
   /* =================== painéis =================== */

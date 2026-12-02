@@ -1325,3 +1325,9 @@ details.more .when { justify-content: flex-start; }
 .pl-have span svg { width: 13px; height: 13px; opacity: .7; }
 .pl-have.edited { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .75) !important; }
 .pl-detail small { display: block; }
+
+/* investimentos: lista do que você investiu */
+.ap-total { display: flex; justify-content: space-between; align-items: baseline; background: var(--bg-3); border-radius: 12px; padding: 8px 12px; font-size: 13px; color: var(--text-2); }
+.ap-total b { font-size: 17px; color: var(--text); font-variant-numeric: tabular-nums; }
+.quick-prov small { font-weight: 600; color: var(--muted); }
+.pt-row.fut { opacity: .65; }

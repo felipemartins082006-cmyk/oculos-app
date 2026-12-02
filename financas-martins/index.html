@@ -227,21 +227,15 @@
     <div id="tab-pat">
       <div class="pat-hero" id="pat-hero"></div>
       <div class="card">
-        <div class="card-head"><div><h3>Patrimônio dia a dia</h3><p>Proventos do mês ÷ dias do mês, somados todo dia</p></div></div>
+        <div class="card-head"><div><h3>Patrimônio dia a dia</h3><p>O que você investiu, rendendo pela porcentagem de cada aplicação</p></div></div>
         <div class="legend-inline"><span><i style="background:var(--lime)"></i>Até hoje</span><span><i style="background:rgba(255,255,255,.35)"></i>Projeção</span></div>
         <div class="chart-box tall"><canvas id="chart-pat"></canvas></div>
       </div>
       <div class="card">
-        <div class="card-head"><div><h3>Proventos mês a mês</h3><p>Conforme o patrimônio cresce, os proventos crescem junto</p></div></div>
+        <div class="card-head"><div><h3>Mês a mês</h3><p>Quanto você investiu, quanto rendeu e o patrimônio no fim</p></div></div>
         <div class="pat-table" id="pat-table"></div>
       </div>
-      <div class="card">
-        <div class="toggle-row" style="margin-top:0">
-          <div class="grow"><b>Incluir o rendimento da renda fixa</b><small>Desligado: entram só os proventos e dividendos da renda variável</small></div>
-          <button class="switch" id="pat-fixa" role="switch" aria-label="Incluir rendimento da renda fixa"><i></i></button>
-        </div>
-        <p class="theme-note">Aqui não entra o aporte do salário, só o que os investimentos pagam. Quando você atualiza o valor de uma aplicação, o patrimônio recomeça a contar a partir daquele dia com o novo valor.</p>
-      </div>
+      <p class="theme-note">Cada valor que você declara entra na data dele e passa a render. Os rendimentos ficam no patrimônio (não entra o que você não declarou).</p>
     </div>
 
     <!-- Aba Investimentos -->
@@ -251,8 +245,8 @@
     <div id="consol-inv"></div>
 
     <div class="card">
-      <div class="card-head"><div><h3>Renda dos investimentos mês a mês</h3><p>Proventos recebidos e rendimento estimado da renda fixa</p></div></div>
-      <div class="legend-inline"><span><i style="background:#38d9a9"></i>Renda fixa (estimado)</span><span><i style="background:var(--lime)"></i>Proventos</span></div>
+      <div class="card-head"><div><h3>Quanto você investiu mês a mês</h3><p>A soma do que você declarou em cada mês</p></div></div>
+      <div class="legend-inline"><span><i style="background:#38d9a9"></i>Renda fixa</span><span><i style="background:var(--lime)"></i>Renda variável</span></div>
       <div class="chart-box"><canvas id="chart-inv"></canvas></div>
     </div>
 
@@ -268,7 +262,7 @@
         <label class="flbl">Selic (% a.a.)<input id="rate-selic" inputmode="decimal"></label>
         <label class="flbl">IPCA (% a.a.)<input id="rate-ipca" inputmode="decimal"></label>
       </div>
-      <p class="theme-note">Valores brutos, antes do imposto de renda. Renda fixa: estimativa pela taxa. Renda variável: média do que você lançou.</p>
+      <p class="theme-note">Valores brutos, antes do imposto de renda. Renda fixa: pela taxa. Renda variável: pela % ao ano que você informou.</p>
     </div>
     </div>
   </section>
@@ -614,21 +608,17 @@
     <button type="button" class="icon-x" id="inv-close" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div class="seg" id="inv-kind"><button type="button" data-k="fixa">Renda fixa</button><button type="button" data-k="variavel">Renda variável</button></div>
   <label class="flbl">Nome<input id="inv-name" maxlength="40" placeholder="ex.: CDB Nubank, Tesouro IPCA+, FIIs, ITSA4"></label>
-  <label class="flbl">Quanto tem investido (R$)<input id="inv-amount" inputmode="decimal" placeholder="50.000,00"></label>
+  <div class="fs">
+    <span class="fs-lbl">Quanto você investiu</span>
+    <div class="prov-add"><input type="hidden" id="ap-date"><button type="button" class="field-btn" data-pick="date" data-for="ap-date" data-empty="Hoje" data-title="Quando investiu"></button><input id="ap-value" inputmode="decimal" placeholder="R$ 0,00" aria-label="Valor investido"><button type="button" class="ghost" id="ap-add">Somar</button></div>
+    <div class="ap-total" id="ap-total"></div>
+    <div class="prov-list" id="ap-list"></div>
+  </div>
   <div id="inv-fixa-box">
     <span class="flbl-t">Rende pelo</span>
     <div class="pick-row" id="inv-index"></div>
-    <label class="flbl" style="margin-top:10px"><span id="inv-rate-lbl">% do CDI</span><input id="inv-rate" inputmode="decimal"></label>
   </div>
-  <div id="inv-var-box" class="hidden">
-    <div class="fs">
-      <span class="fs-lbl">Quanto rendeu em cada mês</span>
-      <div class="prov-add"><input type="hidden" id="prov-month"><button type="button" class="field-btn" data-pick="month" data-for="prov-month" data-empty="Mês"></button><input id="prov-value" inputmode="decimal" placeholder="R$ do mês" aria-label="Valor"><button type="button" class="ghost" id="prov-add">Lançar</button></div>
-      <div class="avg-box hidden" id="avg-box"></div>
-      <div class="prov-list" id="prov-list"></div>
-    </div>
-    <label class="flbl" id="inv-avg-lbl">Ainda sem meses lançados? Informe a média por mês<input id="inv-avg" inputmode="decimal" placeholder="ex.: 250,00"></label>
-  </div>
+  <label class="flbl"><span id="inv-rate-lbl">% do CDI</span><input id="inv-rate" inputmode="decimal"></label>
   <p class="inc-preview" id="inv-preview"></p>
   <div class="sheet-actions">
     <button type="button" class="ghost danger hidden" id="inv-delete">Excluir</button>

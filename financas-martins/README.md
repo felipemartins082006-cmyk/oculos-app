@@ -118,6 +118,9 @@ Diferenças em relação ao Android:
   mostra as parcelas e assinaturas **cortadas** (tijolos listrados) e o que sobra **livre**; ao lado, o consumo,
   com a linha "livre". **Histórico dos blocos**: um par de tijolinhos por mês (você tinha × saiu, com parcelas e assinaturas
   listradas embaixo), todos na mesma régua; no modo Dia, a média por dia de cada mês. Tocar num mês mostra os valores.
+- **Investimentos por aportes**: cada aplicação é a soma do que você declarou que investiu (valor e data, com "+ Investi"
+  para somar mais). O rendimento sai da porcentagem: renda fixa pelo índice (CDI, Selic, IPCA+ ou prefixado) e renda
+  variável por uma % ao ano. Sem lançar proventos e sem média. O Patrimônio é montado com os aportes rendendo dia a dia.
 - **Tijolo verde editável**: nos blocos (Dinheiro e VR), tocar no verde abre o valor livre do mês para você editar
   (no modo Dia, o valor por dia). Deixar vazio volta ao automático. Vale para o disponível, as frases e o histórico.
 - **Cartões no Início mostram a fatura atual**: só as compras desde o último pagamento/fechamento (sem isso, desde o dia
