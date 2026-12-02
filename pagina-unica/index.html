@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Exemplo de layout</title>
+<title>Your order</title>
 <style>
   :root {
     --laranja: #ff8a1f;   /* setas */
@@ -20,6 +20,7 @@
   }
   button { background: none; border: 0; cursor: pointer; font: inherit; color: inherit; }
   .seta { color: var(--laranja); }
+  .voltar { color: #222; }
   .icone { color: var(--vermelho); flex-shrink: 0; }
   .icone svg, .seta svg { display: block; }
 
@@ -30,7 +31,7 @@
     padding: 18px 20px 26px;
   }
   .topo-linha1 { display: flex; align-items: center; gap: 22px; }
-  .topo-linha1 h1 { font-size: 22px; font-weight: 700; }
+  .topo-linha1 h1 { font-size: 24px; font-weight: 800; color: #222; }
   .topo-linha2 { display: flex; align-items: center; gap: 22px; margin-top: 22px; }
   .barra { width: 6px; align-self: stretch; min-height: 64px; border-radius: 3px; background: var(--laranja); }
   .topo-linha2 h2 { font-size: 24px; font-weight: 800; flex: 1; }
@@ -81,15 +82,15 @@
   <!-- 1. TOPO -->
   <header class="topo">
     <div class="topo-linha1">
-      <button class="seta" aria-label="Voltar">
-        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+      <button class="voltar" data-i18n-label="back" aria-label="Back">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4l-8 8 8 8"/></svg>
       </button>
-      <h1>Meu pedido</h1>
+      <h1 data-i18n="title">Your order</h1>
     </div>
     <div class="topo-linha2">
       <div class="barra"></div>
-      <h2>Pedido a caminho</h2>
-      <button class="seta" aria-label="Ver detalhes">
+      <h2 data-i18n="status">Order on the way</h2>
+      <button class="seta" data-i18n-label="details" aria-label="See details">
         <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>
       </button>
     </div>
@@ -102,15 +103,15 @@
         <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l1.5-5h15L21 9"/><path d="M4 9v11h16V9"/><path d="M9 20v-6h6v6"/></svg>
       </span>
       <div class="meio">
-        <small>Loja</small>
-        <strong>Ótica Central</strong>
+        <small data-i18n="store">Store</small>
+        <strong data-i18n="storeName">Central Optics</strong>
       </div>
-      <div class="direita">4,9 ★</div>
+      <div class="direita"><span data-i18n="rating">4.9</span> ★</div>
     </section>
 
     <!-- 3. FRASE + ÍCONE -->
     <div class="frase">
-      Seu pedido foi confirmado
+      <span data-i18n="confirmed">Your order has been confirmed</span>
       <span class="icone">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M7 12l3 3 7-7"/></svg>
       </span>
@@ -122,8 +123,8 @@
         <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="14" r="4"/><circle cx="18" cy="14" r="4"/><path d="M10 14h4M2 12l2-5M22 12l-2-5"/></svg>
       </span>
       <span class="meio">
-        <b>Óculos de sol</b>
-        <span class="sub">Modelo Aviador</span>
+        <b data-i18n="product">Sunglasses</b>
+        <span class="sub" data-i18n="model">Aviator model</span>
       </span>
       <span class="seta">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>
@@ -132,12 +133,12 @@
 
     <!-- 5. LINHA DUPLA -->
     <div class="linha-dupla">
-      <div class="par"><span class="etiqueta">1x</span> Armação dourada</div>
+      <div class="par"><span class="etiqueta">1x</span> <span data-i18n="frame">Gold frame</span></div>
       <div class="par">
         <span class="icone">
           <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>
         </span>
-        R$ 299,90
+        <span class="preco">$59.90</span>
       </div>
     </div>
 
@@ -147,29 +148,63 @@
         <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 4h14v11H1zM15 8h4l3 3v4h-7"/><circle cx="5.5" cy="18" r="2"/><circle cx="18.5" cy="18" r="2"/></svg>
       </span>
       <div>
-        <small>Entrega</small>
-        <p>Rua das Flores, 123</p>
-        <strong>Chega em 25 min</strong>
+        <small data-i18n="delivery">Delivery</small>
+        <p data-i18n="address">123 Flower Street</p>
+        <strong data-i18n="eta">Arrives in 25 min</strong>
       </div>
     </section>
 
     <!-- 7. DUAS COLUNAS -->
     <section class="colunas">
       <div class="coluna">
-        <small>Total</small>
-        <span class="grande">R$ 299,90</span>
+        <small data-i18n="total">Total</small>
+        <span class="grande"><span class="preco">$59.90</span></span>
       </div>
       <div class="coluna">
-        <small>Pagamento</small>
+        <small data-i18n="payment">Payment</small>
         <div class="par">
           <span class="icone">
             <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg>
           </span>
-          Cartão
+          <span data-i18n="card">Card</span>
         </div>
       </div>
     </section>
   </main>
 
+<script>
+  // Textos em inglês (padrão) e português (se o celular estiver em português)
+  const textos = {
+    en: {
+      back: "Back", details: "See details",
+      title: "Your order", status: "Order on the way",
+      store: "Store", storeName: "Central Optics",
+      confirmed: "Your order has been confirmed",
+      product: "Sunglasses", model: "Aviator model", frame: "Gold frame",
+      delivery: "Delivery", address: "123 Flower Street", eta: "Arrives in 25 min",
+      total: "Total", payment: "Payment", card: "Card",
+      price: "$59.90", rating: "4.9"
+    },
+    pt: {
+      back: "Voltar", details: "Ver detalhes",
+      title: "Seu pedido", status: "Pedido a caminho",
+      store: "Loja", storeName: "Ótica Central",
+      confirmed: "Seu pedido foi confirmado",
+      product: "Óculos de sol", model: "Modelo Aviador", frame: "Armação dourada",
+      delivery: "Entrega", address: "Rua das Flores, 123", eta: "Chega em 25 min",
+      total: "Total", payment: "Pagamento", card: "Cartão",
+      price: "R$ 299,90", rating: "4,9"
+    }
+  };
+  // Para testar: index.html?lang=pt ou ?lang=en
+  const pedido = new URLSearchParams(location.search).get("lang") || navigator.language || "en";
+  const idioma = pedido.toLowerCase().startsWith("pt") ? "pt" : "en";
+  const t = textos[idioma];
+  document.documentElement.lang = idioma === "pt" ? "pt-BR" : "en";
+  document.title = t.title;
+  document.querySelectorAll("[data-i18n]").forEach(el => el.textContent = t[el.dataset.i18n]);
+  document.querySelectorAll("[data-i18n-label]").forEach(el => el.setAttribute("aria-label", t[el.dataset.i18nLabel]));
+  document.querySelectorAll(".preco").forEach(el => el.textContent = t.price);
+</script>
 </body>
 </html>
