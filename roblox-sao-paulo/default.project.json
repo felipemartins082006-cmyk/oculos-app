@@ -1,0 +1,10 @@
+{
+  "name": "SaoPaulo",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": { "SaoPaulo": { "$path": "src/shared" } },
+    "ServerScriptService": { "$path": "src/server" },
+    "StarterPlayer": { "StarterPlayerScripts": { "$path": "src/client" } },
+    "Workspace": { "$properties": { "StreamingEnabled": true } }
+  }
+}
