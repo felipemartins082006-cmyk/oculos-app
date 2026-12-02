@@ -17,6 +17,7 @@
 <script src="vendor/chart.umd.min.js"></script>
 </head>
 <body>
+<div id="wall" aria-hidden="true"></div>
 <div class="glow" aria-hidden="true"></div>
 
 <header class="top">
@@ -62,24 +63,28 @@
       <!-- cartão principal -->
       <div class="hero" id="hero">
         <div class="hero-head">
-          <span class="hero-label">Patrimônio total</span>
+          <span class="hero-label" id="hero-label">Saldo em conta</span>
           <span class="chip-delta" id="hero-delta"></span>
         </div>
         <div class="hero-value" id="hero-value"></div>
         <div class="hero-spark"><canvas id="chart-spark" aria-label="Evolução do patrimônio"></canvas></div>
         <div class="hero-row">
-          <div><span class="dot in"></span><small>Entrou</small><b id="hero-in"></b></div>
-          <div><span class="dot out"></span><small>Saiu</small><b id="hero-out"></b></div>
+          <div class="tapable" data-herogo="in" role="button" tabindex="0"><span class="dot in"></span><small>Entrou</small><b id="hero-in"></b></div>
+          <div class="tapable" data-herogo="out" role="button" tabindex="0"><span class="dot out"></span><small>Saiu</small><b id="hero-out"></b></div>
           <div><span class="dot net"></span><small>Sobrou</small><b id="hero-net"></b></div>
         </div>
+        <p class="hero-vr hidden" id="hero-vr"></p>
       </div>
 
       <div id="income-home"></div>
+      <div class="card thermo-card hidden" id="thermo-card"></div>
+      <div class="card pillar-card hidden" id="pillar-card"></div>
       <div class="quick">
         <button data-action="new" data-type="out"><span class="q-ic out"><svg viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></svg></span>Gasto</button>
         <button data-action="new" data-type="in"><span class="q-ic in"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></span>Entrada</button>
         <button data-go="renda"><span class="q-ic lime"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h13v4"/><path d="M3 7v11a2 2 0 0 0 2 2h15V9H5a2 2 0 0 1-2-2z"/><circle cx="16" cy="14.5" r="1.2"/></svg></span>Renda</button>
-        <button data-action="export"><span class="q-ic"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M9 21V9"/></svg></span>Exportar</button>
+        <button data-go="invest"><span class="q-ic inv"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg></span>Investir</button>
+        <button data-go="parcelas"><span class="q-ic parc"><svg viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M2.5 10h19M6.5 15h3M12.5 15h1M15.5 15h1"/></svg></span>Parcelas</button>
       </div>
 
 
@@ -132,8 +137,8 @@
         <div class="chart-box"><canvas id="chart-months"></canvas></div>
       </div>
 
-      <div class="card">
-        <div class="card-head"><div><h3>Patrimônio no tempo</h3><p>Contas + investimentos − cartão em aberto</p></div></div>
+      <div class="card" id="wealth-card">
+        <div class="card-head"><div><h3>Saldo em conta no tempo</h3><p>Dinheiro nas contas − cartão em aberto (investimentos ficam na aba Patrimônio)</p></div></div>
         <div class="chart-box tall"><canvas id="chart-wealth"></canvas></div>
       </div>
 
@@ -169,7 +174,7 @@
     <div class="chips" id="list-chips"></div>
     <div class="chips" id="list-cats"></div>
     <div class="list-sum" id="list-summary"></div>
-    <div class="list-tools-row"><span class="off-note" id="off-note"></span><button class="link" id="select-btn">Selecionar</button></div>
+    <div class="list-tools-row"><span class="off-note" id="off-note"></span><button class="sel-btn" id="select-btn"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg>Selecionar vários</button></div>
     <p class="hint">Dica: pressione e segure um lançamento para selecionar vários.</p>
     <div id="tx-list" class="tx-list"></div>
   </section>
@@ -177,10 +182,95 @@
   <!-- ============ RENDA ============ -->
   <section id="view-renda" class="view">
     <p class="page-sub">Cadastre o que você recebe todo mês. O app conta sozinho como entrada, sem você precisar registrar nada: por dia (valor do mês ÷ dias do mês) ou no dia do pagamento.</p>
+    <div id="consol-renda"></div>
     <div class="sec-head" style="margin-top:6px"><h3>Saldo do dia</h3><span class="sec-note">cada renda separada</span></div>
     <div id="inc-hero" class="pocket-col"></div>
     <div class="dup-warn hidden" id="dup-warn"></div>
     <div id="inc-groups"></div>
+  </section>
+
+  <!-- ============ PARCELAS ============ -->
+  <section id="view-parcelas" class="view">
+    <div class="seg inv-tabs" id="parc-tabs" role="tablist">
+      <button type="button" data-tab="parc" role="tab" class="active">Parcelados</button>
+      <button type="button" data-tab="subs" role="tab">Assinaturas</button>
+    </div>
+    <div id="parc-pane">
+    <div id="parc-hero"></div>
+    <div id="parc-daily"></div>
+    <div id="parc-found"></div>
+    <div class="sec-head"><h3>Em andamento</h3><span class="sec-note" id="parc-count"></span></div>
+    <div id="parc-list" class="parc-list"></div>
+    <button class="cta" id="parc-new">+ Nova compra parcelada</button>
+    <details class="more parc-done hidden" id="parc-done"><summary><span>Quitadas</span><small id="parc-done-n"></small></summary><div class="more-body parc-list" id="parc-done-list"></div></details>
+    </div>
+    <div id="subs-pane" class="hidden">
+      <div id="subs-hero"></div>
+      <div id="subs-daily"></div>
+      <div id="subs-found"></div>
+      <div class="sec-head"><h3>Suas assinaturas</h3><span class="sec-note" id="subs-count"></span></div>
+      <div id="subs-list" class="parc-list"></div>
+      <button class="cta" id="sub-new">+ Nova assinatura</button>
+      <label class="ghost small restore sub-restore"><input type="file" id="sub-from-backup" hidden>Trazer assinaturas de um backup</label>
+      <details class="more parc-done hidden" id="subs-off"><summary><span>Canceladas / pausadas</span><small id="subs-off-n"></small></summary><div class="more-body parc-list" id="subs-off-list"></div></details>
+    </div>
+  </section>
+
+  <!-- ============ INVESTIMENTOS ============ -->
+  <section id="view-invest" class="view">
+    <div class="seg inv-tabs" id="inv-tabs" role="tablist">
+      <button type="button" data-tab="pat" role="tab">Patrimônio</button>
+      <button type="button" data-tab="inv" role="tab">Investimentos</button>
+    </div>
+
+    <!-- Aba Patrimônio: cresce todo dia só com os proventos -->
+    <div id="tab-pat">
+      <div class="pat-hero" id="pat-hero"></div>
+      <div class="card">
+        <div class="card-head"><div><h3>Patrimônio dia a dia</h3><p>Proventos do mês ÷ dias do mês, somados todo dia</p></div></div>
+        <div class="legend-inline"><span><i style="background:var(--lime)"></i>Até hoje</span><span><i style="background:rgba(255,255,255,.35)"></i>Projeção</span></div>
+        <div class="chart-box tall"><canvas id="chart-pat"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div><h3>Proventos mês a mês</h3><p>Conforme o patrimônio cresce, os proventos crescem junto</p></div></div>
+        <div class="pat-table" id="pat-table"></div>
+      </div>
+      <div class="card">
+        <div class="toggle-row" style="margin-top:0">
+          <div class="grow"><b>Incluir o rendimento da renda fixa</b><small>Desligado: entram só os proventos e dividendos da renda variável</small></div>
+          <button class="switch" id="pat-fixa" role="switch" aria-label="Incluir rendimento da renda fixa"><i></i></button>
+        </div>
+        <p class="theme-note">Aqui não entra o aporte do salário, só o que os investimentos pagam. Quando você atualiza o valor de uma aplicação, o patrimônio recomeça a contar a partir daquele dia com o novo valor.</p>
+      </div>
+    </div>
+
+    <!-- Aba Investimentos -->
+    <div id="tab-inv" class="hidden">
+    <div class="inv-hero" id="inv-hero"></div>
+    <div class="card aporte-card" id="aporte-card"></div>
+    <div id="consol-inv"></div>
+
+    <div class="card">
+      <div class="card-head"><div><h3>Renda dos investimentos mês a mês</h3><p>Proventos recebidos e rendimento estimado da renda fixa</p></div></div>
+      <div class="legend-inline"><span><i style="background:#38d9a9"></i>Renda fixa (estimado)</span><span><i style="background:var(--lime)"></i>Proventos</span></div>
+      <div class="chart-box"><canvas id="chart-inv"></canvas></div>
+    </div>
+
+    <div class="sec-head"><h3>Renda fixa</h3><button class="link" data-addinv="fixa">+ Adicionar</button></div>
+    <div id="inv-fixa"></div>
+    <div class="sec-head"><h3>Renda variável</h3><button class="link" data-addinv="variavel">+ Adicionar</button></div>
+    <div id="inv-variavel"></div>
+
+    <div class="card">
+      <div class="card-head"><div><h3>Taxas usadas no cálculo</h3><p>Ao ano. Confira os valores atuais e ajuste quando mudarem.</p></div></div>
+      <div class="rates">
+        <label class="flbl">CDI (% a.a.)<input id="rate-cdi" inputmode="decimal"></label>
+        <label class="flbl">Selic (% a.a.)<input id="rate-selic" inputmode="decimal"></label>
+        <label class="flbl">IPCA (% a.a.)<input id="rate-ipca" inputmode="decimal"></label>
+      </div>
+      <p class="theme-note">Valores brutos, antes do imposto de renda. Renda fixa: estimativa pela taxa. Renda variável: média do que você lançou.</p>
+    </div>
+    </div>
   </section>
 
   <!-- ============ IMPORTAR ============ -->
@@ -233,13 +323,49 @@
       <div class="bk-status" id="bk-status"></div>
       <button class="cta" id="backup-now">Salvar backup agora</button>
       <div class="toggle-row">
-        <div class="grow"><b>Backup automático toda semana</b><small id="auto-desc"></small></div>
-        <button class="switch" id="auto-toggle" role="switch" aria-checked="false" aria-label="Backup automático semanal"><i></i></button>
+        <div class="grow"><b id="auto-title">Backup automático</b><small id="auto-desc"></small></div>
+        <button class="switch" id="auto-toggle" role="switch" aria-checked="false" aria-label="Backup automático"><i></i></button>
       </div>
       <button class="link hidden" id="auto-folder">Trocar pasta do backup</button>
       <label class="ghost small restore"><input type="file" id="import-json" class="restore-input" hidden>Restaurar um backup</label>
       <p class="restore-note">Atualizando o app? Não precisa desinstalar: instale a versão nova por cima e tudo continua. Se reinstalar do zero, restaure aqui o arquivo de backup.</p>
     </div>
+
+    <div class="card" id="look-card">
+      <div class="card-head"><div><h3>Aparência</h3><p id="look-sub">Escolha um tema ou uma imagem sua: as cores do app se ajustam a ela</p></div></div>
+      <div class="themes" id="themes"></div>
+      <input type="file" id="wall-input" accept="image/*" hidden>
+      <div class="wall-ctrl hidden" id="wall-ctrl">
+        <div class="palette-row" id="palette-row"></div>
+        <label><span>Escurecer o fundo <b id="dim-val"></b></span><input type="range" id="wall-dim" min="20" max="88" step="1"></label>
+        <label><span>Desfoque <b id="blur-val"></b></span><input type="range" id="wall-blur" min="0" max="24" step="1"></label>
+        <div class="wall-btns"><button class="ghost" id="wall-change">Trocar imagem</button><button class="ghost danger" id="wall-remove">Remover imagem</button></div>
+      </div>
+      <p class="theme-note">Vale só para o painel aberto. Entradas continuam verdes e saídas vermelhas, para não confundir.</p>
+    </div>
+
+    <button class="export-card inv-link" data-go="invest">
+      <span class="ex-ic"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg></span>
+      <span class="grow"><b>Seus investimentos</b><small>Renda fixa, renda variável, proventos e quanto rende por mês</small></span>
+      <svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+    </button>
+
+    <div class="card">
+      <div class="card-head"><div><h3>O que mostrar</h3><p>Esconda o que atrapalha a sua análise. Dá para voltar quando quiser.</p></div></div>
+      <div class="show-opts" id="show-opts"></div>
+    </div>
+
+    <button class="export-card parc-link" data-go="parcelas">
+      <span class="ex-ic"><svg viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M2.5 10h19M6.5 15h3M12.5 15h1M15.5 15h1"/></svg></span>
+      <span class="grow"><b>Compras parceladas</b><small>Quanto falta pagar, parcelas de cada mês e quando cada compra termina</small></span>
+      <svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+    </button>
+
+    <button class="export-card subs-link" data-go="parcelas" data-tab-go="subs">
+      <span class="ex-ic"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/><circle cx="18.5" cy="17" r="2.5"/></svg></span>
+      <span class="grow"><b>Assinaturas</b><small>Streaming, apps, academia… quanto custam por mês e por ano</small></span>
+      <svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+    </button>
 
     <button class="export-card renda-link" data-go="renda">
       <span class="ex-ic"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h13v4"/><path d="M3 7v11a2 2 0 0 0 2 2h15V9H5a2 2 0 0 1-2-2z"/><circle cx="16" cy="14.5" r="1.2"/></svg></span>
@@ -279,6 +405,7 @@
       <div class="menu">
         <button id="export-csv"><span>Planilha simples (CSV)</span><small>Lançamentos deste painel numa tabela só</small></button>
         <button id="clear-all" class="danger"><span>Apagar este painel</span><small>Apaga contas e lançamentos do painel aberto</small></button>
+        <button id="wipe-all" class="danger"><span>Apagar tudo deste celular</span><small>Volta o app ao zero: todos os painéis, aparência, backup automático e preferências</small></button>
       </div>
     </div>
   </section>
@@ -320,7 +447,7 @@
   <label class="lbl hidden" id="bulk-pockets-lbl">Mudar o saldo de onde sai</label>
   <div class="pick-grid" id="bulk-pockets"></div>
   <label class="lbl">Mudar data</label>
-  <input type="date" id="bulk-date" aria-label="Nova data">
+  <input type="hidden" id="bulk-date"><button type="button" class="field-btn" data-pick="date" data-for="bulk-date" data-empty="Escolher a nova data" data-title="Nova data"></button>
   <button type="button" class="ghost" id="bulk-flip">Inverter entrada ⇄ saída</button>
 </div>
 
@@ -333,27 +460,47 @@
       <button type="button" data-type="out" class="active">Gasto</button>
       <button type="button" data-type="in">Entrada</button>
     </div>
+    <button type="button" class="multi-btn" id="multi-open">Vários</button>
     <button type="button" class="icon-x" id="tx-cancel" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </div>
-  <div class="amount" id="amount-display"><small>R$</small><span id="amount-text">0</span></div>
-  <input id="tx-desc" class="desc" placeholder="O que foi? ex.: almoço, Uber, mercado" aria-label="Descrição" maxlength="140">
-  <div class="pick-row" id="cat-picker" role="radiogroup" aria-label="Categoria"></div>
-  <div class="pay-block">
-    <span class="pay-lbl" id="method-lbl">Como você pagou?</span>
-    <div class="pick-row" id="method-picker" role="radiogroup" aria-label="Forma de pagamento"></div>
-    <span class="pay-lbl" id="bank-lbl">De qual banco?</span>
-    <div class="pick-row accts" id="acct-picker" role="radiogroup" aria-label="Banco ou cartão"></div>
+  <label class="amount" id="amount-display"><small>R$</small><input id="amount-input" inputmode="decimal" enterkeyhint="next" autocomplete="off" placeholder="0" aria-label="Valor"><span id="amount-text" hidden>0</span></label>
+  <div class="fs">
+    <div class="name-line">
+      <input id="tx-desc" placeholder="Nome: almoço, Uber, mercado…" aria-label="Nome do lançamento" maxlength="140">
+      <button type="button" class="items-add" id="items-add">+ Itens</button>
+    </div>
+    <div class="items-box" id="items-box">
+      <div class="items-list" id="items-list"></div>
+      <div class="items-total hidden" id="items-total"></div>
+    </div>
   </div>
-  <div class="pocket-pick hidden" id="pocket-pick"><span id="pocket-pick-lbl">Sai do saldo</span><div class="pick-row" id="pocket-picker"></div></div>
-  <div class="when">
-    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-    <span id="when-text"></span>
-    <button type="button" class="link" id="when-edit">alterar</button>
+  <div class="fs">
+    <span class="fs-lbl">Categoria</span>
+    <div class="pick-row one" id="cat-picker" role="radiogroup" aria-label="Categoria"></div>
   </div>
-  <div class="when-inputs hidden" id="when-inputs">
-    <input type="date" id="tx-date" aria-label="Data">
-    <input type="time" id="tx-time" aria-label="Hora">
+  <div class="fs pay-block">
+    <span class="fs-lbl" id="method-lbl">Como você pagou?</span>
+    <div class="pick-row one" id="method-picker" role="radiogroup" aria-label="Forma de pagamento"></div>
+    <span class="fs-lbl sub" id="bank-lbl">De qual banco?</span>
+    <div class="pick-row one accts" id="acct-picker" role="radiogroup" aria-label="Banco ou cartão"></div>
   </div>
+  <details class="more" id="tx-more">
+    <summary><span>Mais opções</span><small id="tx-more-sum"></small></summary>
+    <div class="more-body">
+      <div class="when">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        <span id="when-text"></span>
+        <button type="button" class="link" id="when-edit">alterar</button>
+      </div>
+      <div class="when-inputs hidden" id="when-inputs">
+        <input type="hidden" id="tx-date"><button type="button" class="field-btn" data-pick="date" data-for="tx-date" data-empty="Data" data-title="Data do lançamento"></button>
+        <input type="hidden" id="tx-time"><button type="button" class="field-btn" data-pick="time" data-for="tx-time" data-empty="Sem hora"></button>
+      </div>
+      <div class="pocket-pick hidden" id="pocket-pick"><span class="fs-lbl" id="pocket-pick-lbl">Sai do saldo</span><div class="pick-row one" id="pocket-picker"></div></div>
+    </div>
+  </details>
+  <div class="tx-dock" id="tx-dock">
+  <button type="button" class="kp-show" id="kp-show">Mostrar teclado do valor</button>
   <div class="keypad" id="keypad">
     <button type="button">1</button><button type="button">2</button><button type="button">3</button>
     <button type="button">4</button><button type="button">5</button><button type="button">6</button>
@@ -365,6 +512,7 @@
     <button type="button" class="ghost danger hidden" id="tx-delete">Excluir</button>
     <button type="button" class="ghost hidden" id="tx-off">Desligar</button>
     <button type="submit" class="cta" id="tx-save">Salvar</button>
+  </div>
   </div>
 </form>
 
@@ -387,25 +535,59 @@
   <div class="grip"></div>
   <div class="sheet-top"><h3 class="sheet-title grow" id="inc-title">Nova fonte de renda</h3>
     <button type="button" class="icon-x" id="inc-close" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-  <div class="inc-types" id="inc-types"></div>
+  <div class="pick-row one" id="inc-types"></div>
   <label class="flbl">Nome<input id="inc-name" maxlength="40"></label>
   <div class="inc-invest hidden" id="inc-invest">
     <label class="flbl">Valor investido<input id="inc-principal" inputmode="decimal" placeholder="30.000,00"></label>
     <label class="flbl">Rende por mês (%)<input id="inc-rate" inputmode="decimal" placeholder="1,0"></label>
   </div>
   <label class="flbl"><span id="inc-amount-lbl">Quanto você recebe por mês</span><input id="inc-amount" inputmode="decimal" placeholder="2.200,00"></label>
-  <span class="flbl-t">Como contar como entrada</span>
-  <div class="modes" id="inc-modes">
-    <button type="button" data-mode="daily"><b>Todo dia</b><small>Valor do mês ÷ dias do mês (30 ou 31)</small></button>
-    <button type="button" data-mode="payday"><b>No dia do pagamento</b><small>Entra inteiro no dia <input id="inc-payday" inputmode="numeric" maxlength="2" value="5"> de cada mês</small></button>
-    <button type="button" data-mode="off"><b>Não contar</b><small>Só fica registrado (ex.: rendimento que continua investido)</small></button>
+  <div class="fs">
+    <span class="fs-lbl">Como contar</span>
+    <div class="seg three" id="inc-modes" role="radiogroup" aria-label="Como contar">
+      <button type="button" data-mode="daily">Todo dia</button>
+      <button type="button" data-mode="payday">No pagamento</button>
+      <button type="button" data-mode="off">Não contar</button>
+    </div>
+    <div class="payday-row hidden" id="payday-row">Entra inteiro no dia <input id="inc-payday" inputmode="numeric" maxlength="2" value="5" aria-label="Dia do pagamento"> de cada mês</div>
+    <p class="inc-preview" id="inc-preview"></p>
+    <div class="cycle-box hidden" id="cycle-box">
+      <div class="toggle-row" id="cycle-toggle-row" style="margin-top:0">
+        <div class="grow"><b id="cycle-title">Na recarga, recomeçar pelo saldo real</b><small id="cycle-desc"></small></div>
+        <button type="button" class="switch" id="cycle-toggle" role="switch" aria-label="Recomeçar na recarga"><i></i></button>
+      </div>
+      <div class="payday-row hidden" id="cycle-row"><span id="cycle-day-lbl">A recarga cai no dia</span> <input id="inc-cycle-day" inputmode="numeric" maxlength="2" value="5" aria-label="Dia da recarga"> de cada mês</div>
+    </div>
   </div>
-  <p class="inc-preview" id="inc-preview"></p>
-  <label class="flbl">Cai em qual conta<select id="inc-bank"></select></label>
-  <div class="inc-dates">
-    <label class="flbl">Começa em<input type="date" id="inc-start"></label>
-    <label class="flbl">Termina em (opcional)<input type="date" id="inc-end"></label>
+  <div class="split-box" id="inc-split">
+    <div class="toggle-row" style="margin-top:0">
+      <div class="grow"><b>Separar uma parte para investir</b><small>A parte investida sai do saldo do dia a dia</small></div>
+      <button type="button" class="switch" id="split-toggle" role="switch" aria-label="Separar parte para investir"><i></i></button>
+    </div>
+    <div class="split-body hidden" id="split-body">
+      <div class="seg small" id="split-mode"><button type="button" data-m="pct">Em %</button><button type="button" data-m="amount">Em R$</button></div>
+      <input id="split-value" inputmode="decimal" placeholder="ex.: 60">
+      <p class="inc-preview" id="split-preview"></p>
+    </div>
   </div>
+  <div class="boxes-box" id="inc-boxes-box">
+    <div class="grow"><b>Caixinhas</b><small>Separe partes da renda para guardar (viagem, reserva, presente…). O que vai para caixinha sai do dia a dia; o resto fica livre para usar.</small></div>
+    <div class="boxes-list" id="inc-boxes"></div>
+    <button type="button" class="items-add" id="box-add">+ Nova caixinha</button>
+    <div class="box-dist" id="box-dist"></div>
+  </div>
+  <details class="more" id="inc-more">
+    <summary><span>Mais opções</span><small id="inc-more-sum"></small></summary>
+    <div class="more-body">
+      <label class="flbl">Cai em qual conta<select id="inc-bank"></select></label>
+      <div class="inc-dates">
+        <div class="flbl">Começa em<input type="hidden" id="inc-start"><button type="button" class="field-btn" data-pick="date" data-for="inc-start" data-empty="Escolher" data-title="Começa em"></button></div>
+        <div class="flbl">Termina em (opcional)<input type="hidden" id="inc-end"><button type="button" class="field-btn" data-pick="date" data-for="inc-end" data-empty="Sem data final" data-clear="1" data-title="Termina em"></button></div>
+      </div>
+      <label class="flbl">Quanto você já tinha no começo (só ajuste)<input id="inc-openbal" inputmode="decimal" placeholder="0,00"></label>
+      <p class="openbal-note">O saldo que havia no dia em que esta renda começa a contar. Soma no saldo do dia a dia, mas não conta como renda.</p>
+    </div>
+  </details>
   <div class="sheet-actions">
     <button type="button" class="ghost danger hidden" id="inc-delete">Excluir</button>
     <button type="submit" class="cta">Salvar</button>
@@ -419,8 +601,40 @@
   <div class="drill-head"><span class="tile big" id="pocket-icon"></span><div class="grow"><h3 id="pocket-title"></h3><p id="pocket-sub"></p></div>
     <button type="button" class="icon-x" id="pocket-close" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div class="chart-box short"><canvas id="chart-pocket"></canvas></div>
+  <div class="pocket-ask hidden" id="pocket-ask"></div>
+  <button type="button" class="ghost" id="pocket-adjust">Ajustar para o saldo real</button>
   <div class="day-table" id="pocket-days"></div>
 </div>
+
+<!-- Aplicação (renda fixa / variável) -->
+<div class="backdrop hidden" id="inv-backdrop"></div>
+<form class="sheet hidden" id="inv-sheet" autocomplete="off">
+  <div class="grip"></div>
+  <div class="sheet-top"><h3 class="sheet-title grow" id="inv-title">Nova aplicação</h3>
+    <button type="button" class="icon-x" id="inv-close" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="seg" id="inv-kind"><button type="button" data-k="fixa">Renda fixa</button><button type="button" data-k="variavel">Renda variável</button></div>
+  <label class="flbl">Nome<input id="inv-name" maxlength="40" placeholder="ex.: CDB Nubank, Tesouro IPCA+, FIIs, ITSA4"></label>
+  <label class="flbl">Quanto tem investido (R$)<input id="inv-amount" inputmode="decimal" placeholder="50.000,00"></label>
+  <div id="inv-fixa-box">
+    <span class="flbl-t">Rende pelo</span>
+    <div class="pick-row" id="inv-index"></div>
+    <label class="flbl" style="margin-top:10px"><span id="inv-rate-lbl">% do CDI</span><input id="inv-rate" inputmode="decimal"></label>
+  </div>
+  <div id="inv-var-box" class="hidden">
+    <div class="fs">
+      <span class="fs-lbl">Quanto rendeu em cada mês</span>
+      <div class="prov-add"><input type="hidden" id="prov-month"><button type="button" class="field-btn" data-pick="month" data-for="prov-month" data-empty="Mês"></button><input id="prov-value" inputmode="decimal" placeholder="R$ do mês" aria-label="Valor"><button type="button" class="ghost" id="prov-add">Lançar</button></div>
+      <div class="avg-box hidden" id="avg-box"></div>
+      <div class="prov-list" id="prov-list"></div>
+    </div>
+    <label class="flbl" id="inv-avg-lbl">Ainda sem meses lançados? Informe a média por mês<input id="inv-avg" inputmode="decimal" placeholder="ex.: 250,00"></label>
+  </div>
+  <p class="inc-preview" id="inv-preview"></p>
+  <div class="sheet-actions">
+    <button type="button" class="ghost danger hidden" id="inv-delete">Excluir</button>
+    <button type="submit" class="cta">Salvar</button>
+  </div>
+</form>
 
 <!-- Painéis -->
 <div class="backdrop hidden" id="spaces-backdrop"></div>
@@ -434,6 +648,119 @@
     <input id="space-new-name" placeholder="Nome do novo painel (ex.: Namorada)" maxlength="40">
     <button class="cta" type="submit">Criar</button>
   </form>
+</div>
+
+<!-- Compra parcelada -->
+<div class="backdrop hidden" id="parc-backdrop"></div>
+<form class="sheet hidden" id="parc-sheet" autocomplete="off">
+  <div class="grip"></div>
+  <div class="sheet-top"><h3 class="sheet-title grow" id="parc-title">Nova compra parcelada</h3>
+    <button type="button" class="icon-x" id="parc-close" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <label class="flbl">O que você comprou<input id="parc-name" maxlength="80" placeholder="ex.: geladeira, celular, curso"></label>
+  <div class="fs">
+    <span class="fs-lbl">Valor</span>
+    <div class="seg small" id="parc-vmode"><button type="button" data-m="each" class="active">De cada parcela</button><button type="button" data-m="total">Total da compra</button></div>
+    <input id="parc-value" inputmode="decimal" placeholder="0,00" aria-label="Valor">
+  </div>
+  <div class="parc-grid">
+    <div class="flbl">Parcelas<div class="stepper"><button type="button" data-st="-1" aria-label="Menos">−</button><input id="parc-n" inputmode="numeric" maxlength="2" value="10" aria-label="Número de parcelas"><button type="button" data-st="1" aria-label="Mais">+</button></div></div>
+    <div class="flbl">Primeira parcela<input type="hidden" id="parc-first"><button type="button" class="field-btn" data-pick="month" data-for="parc-first" data-empty="Mês"></button></div>
+  </div>
+  <label class="flbl">Cartão ou conta<select id="parc-bank"></select></label>
+  <label class="flbl">Categoria<select id="parc-cat"></select></label>
+  <div class="toggle-row" style="margin-top:0">
+    <div class="grow"><b>Lançar as parcelas como gastos</b><small id="parc-post-desc"></small></div>
+    <button type="button" class="switch" id="parc-post" role="switch" aria-label="Lançar parcelas como gastos"><i></i></button>
+  </div>
+  <p class="inc-preview" id="parc-preview"></p>
+  <div class="sheet-actions">
+    <button type="button" class="ghost danger hidden" id="parc-delete">Excluir</button>
+    <button type="submit" class="cta">Salvar</button>
+  </div>
+</form>
+
+<!-- Assinatura -->
+<div class="backdrop hidden" id="sub-backdrop"></div>
+<form class="sheet hidden" id="sub-sheet" autocomplete="off">
+  <div class="grip"></div>
+  <div class="sheet-top"><h3 class="sheet-title grow" id="sub-title">Nova assinatura</h3>
+    <button type="button" class="icon-x" id="sub-close" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <label class="flbl">Nome<input id="sub-name" maxlength="60" placeholder="ex.: Netflix, Spotify, academia"></label>
+  <div class="parc-grid">
+    <label class="flbl">Valor por mês<input id="sub-value" inputmode="decimal" placeholder="0,00"></label>
+    <label class="flbl">Cobra todo dia<input id="sub-day" inputmode="numeric" maxlength="2" placeholder="10"></label>
+  </div>
+  <div class="flbl">Assinou em<input type="hidden" id="sub-start"><button type="button" class="field-btn" data-pick="date" data-for="sub-start" data-empty="Escolher" data-title="Desde quando"></button></div>
+  <label class="flbl">Cartão ou conta<select id="sub-bank"></select></label>
+  <label class="flbl">Categoria<select id="sub-cat"></select></label>
+  <div class="toggle-row" style="margin-top:0">
+    <div class="grow"><b>Lançar como gasto todo mês</b><small id="sub-post-desc"></small></div>
+    <button type="button" class="switch" id="sub-post" role="switch" aria-label="Lançar como gasto"><i></i></button>
+  </div>
+  <div class="toggle-row hidden" id="sub-active-row" style="margin-top:0">
+    <div class="grow"><b>Assinatura ativa</b><small>Desligue quando cancelar: para de cobrar a partir de hoje e o histórico fica</small></div>
+    <button type="button" class="switch" id="sub-active" role="switch" aria-label="Assinatura ativa"><i></i></button>
+  </div>
+  <p class="inc-preview" id="sub-preview"></p>
+  <div class="sheet-actions">
+    <button type="button" class="ghost danger hidden" id="sub-delete">Excluir</button>
+    <button type="submit" class="cta">Salvar</button>
+  </div>
+</form>
+
+<!-- Vários lançamentos de uma vez -->
+<div class="backdrop hidden" id="multi-backdrop"></div>
+<form class="sheet hidden" id="multi-sheet" autocomplete="off">
+  <div class="grip"></div>
+  <div class="sheet-top"><h3 class="sheet-title grow">Vários lançamentos</h3>
+    <button type="button" class="icon-x" id="multi-close" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="seg" id="multi-type" role="radiogroup" aria-label="Tipo">
+    <button type="button" data-type="out" class="active">Gastos</button>
+    <button type="button" data-type="in">Entradas</button>
+  </div>
+  <div class="multi-common">
+    <div class="flbl">Data<input type="hidden" id="multi-date"><button type="button" class="field-btn" data-pick="date" data-for="multi-date" data-empty="Hoje" data-title="Data dos lançamentos"></button></div>
+    <label class="flbl">Conta ou forma de pagamento<select id="multi-bank"></select></label>
+  </div>
+  <div class="multi-rows" id="multi-rows"></div>
+  <button type="button" class="items-add" id="multi-add">+ Adicionar linha</button>
+  <div class="tx-dock">
+    <div class="multi-total" id="multi-total"></div>
+    <button type="submit" class="cta" id="multi-save">Salvar</button>
+  </div>
+</form>
+
+<!-- Só isso: uma conta, fatura ou categoria, sem o resto -->
+<div class="backdrop hidden" id="focus-backdrop"></div>
+<div class="sheet hidden" id="focus-sheet">
+  <div class="grip"></div>
+  <div class="sheet-top"><span id="focus-icon"></span><div class="grow"><h3 class="sheet-title" id="focus-title"></h3><small class="focus-sub" id="focus-sub"></small></div>
+    <button type="button" class="icon-x" id="focus-close" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="focus-month"><button type="button" class="cal-nav" data-fm="-1" aria-label="Mês anterior">‹</button><b id="focus-month"></b><button type="button" class="cal-nav" data-fm="1" aria-label="Próximo mês">›</button></div>
+  <div class="focus-tot" id="focus-tot"></div>
+  <div id="focus-cycle"></div>
+  <div id="focus-recon"></div>
+  <input type="file" id="recon-file" hidden>
+  <div class="focus-chips" id="focus-chips"></div>
+  <div class="focus-list" id="focus-list"></div>
+</div>
+
+<!-- Ficha de informação (toque num lançamento ou numa conta) -->
+<div class="backdrop hidden" id="info-backdrop"></div>
+<div class="sheet hidden" id="info-sheet">
+  <div class="grip"></div>
+  <div class="info-head" id="info-head"></div>
+  <div class="info-rows" id="info-rows"></div>
+  <div class="info-actions" id="info-actions"></div>
+</div>
+
+<!-- Seletor no visual do app (data, hora, mês, opções) -->
+<div class="backdrop hidden pick-backdrop" id="pick-backdrop"></div>
+<div class="sheet hidden picker" id="pick-sheet">
+  <div class="grip"></div>
+  <div class="sheet-top"><h3 class="sheet-title grow" id="pick-title"></h3>
+    <button type="button" class="icon-x" id="pick-close" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div id="pick-body"></div>
 </div>
 
 <!-- Período -->
