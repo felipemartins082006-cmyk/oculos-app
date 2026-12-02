@@ -64,6 +64,8 @@
     display: flex; align-items: center; gap: 10px;
   }
   .cartao h3 { font-size: 13.5px; font-weight: 400; }
+  .cartao > div { flex: 1; }
+  .cartao .senha { font-size: 16.5px; font-weight: 800; padding-right: 8px; }
   .cartao p { max-width: 210px; font-size: 11.5px; color: var(--cinza); line-height: 16.5px; margin-top: 2px; }
 
   /* ===== Número do pedido ===== */
@@ -80,14 +82,18 @@
   .grupo .seta-lista { padding-right: 4px; transition: transform .2s; }
   .grupo.fechado .seta-lista { transform: rotate(180deg); }
   .itens { display: flex; justify-content: space-between; padding: 21px 20px 0 18px; font-size: 13.5px; }
-  .itens b { font-weight: 800; }
+  .itens b { font-weight: 800; margin-right: 6px; }
+  .pontos { display: flex; align-items: center; gap: 11px; }
   .itens.escondido { display: none; }
 
-  .retirar { display: flex; align-items: center; margin-top: 25px; }
+  .retirar { display: flex; align-items: flex-start; margin-top: 25px; }
+  .retirar .foto { margin-top: -2px; }
+  .loja { font-size: 11.8px; font-weight: 800; margin-top: 10px; letter-spacing: .1px; }
+  .endereco { font-size: 11.5px; color: var(--cinza); line-height: 16px; margin-top: 9px; }
   .retirar b { font-size: 13.5px; font-weight: 800; }
 
   /* ===== Rodapé de ajuda ===== */
-  .ajuda { display: flex; padding: 80px 12px 14px; }
+  .ajuda { display: flex; padding: 18px 12px 14px; }
   .ajuda .coluna { flex: 1; text-align: center; padding: 0 8px; }
   .ajuda .coluna + .coluna { border-left: 1px solid var(--linha); }
   .ajuda h4 { font-size: 13.5px; font-weight: 800; margin: 2px 0 6px; }
@@ -149,6 +155,7 @@
         <h3 data-i18n="pickupTitle">Counter pickup</h3>
         <p data-i18n="pickupText">Pick up your order when you see your number on the screen</p>
       </div>
+      <strong class="senha">127</strong>
     </section>
 
     <!-- ===== NÚMERO DO PEDIDO ===== -->
@@ -171,13 +178,20 @@
       </span>
     </button>
     <div class="itens" id="itens">
-      <b>1x</b>
-      <span data-i18n="points">3000 pts</span>
+      <span class="produto"><b>1x</b> <span data-i18n="productName">Vanilla Cone</span></span>
+      <span class="pontos">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#292929" stroke-width="1.8" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6.5l1.6 3.4 3.7.4-2.8 2.5.8 3.7L12 14.6l-3.3 1.9.8-3.7-2.8-2.5 3.7-.4z"/></svg>
+        <span data-i18n="points">3000 pts</span>
+      </span>
     </div>
 
     <div class="retirar">
       <span class="foto"></span>
-      <b data-i18n="pickupAt">Pick up at</b>
+      <div>
+        <b data-i18n="pickupAt">Pick up at</b>
+        <p class="loja">LOJA EXEMPLO - CENTRO</p>
+        <p class="endereco">RUA DO EXEMPLO, 100,<br>Cidade Exemplo - SP</p>
+      </div>
     </div>
   </main>
 
@@ -209,7 +223,7 @@
       step1: "Order received", step2: "Preparing your order", step3: "Ready for pickup",
       pickupTitle: "Counter pickup", pickupText: "Pick up your order when you see your number on the screen",
       orderNo: "Order nº", copy: "Copy order number", copied: "Order number copied",
-      yourOrder: "Your order", products: "1 product", points: "3000 pts", pickupAt: "Pick up at",
+      yourOrder: "Your order", products: "1 product", points: "3000 pts", pickupAt: "Pick up at", productName: "Vanilla Cone",
       anyQuestion: "Any question?", faq: "Frequently Asked Questions",
       needHelp: "Need help?", writeUs: "Write to us",
       study: "Study project – app rebuild exercise"
@@ -219,7 +233,7 @@
       step1: "Pedido recebido", step2: "Preparando seu pedido", step3: "Pronto para retirar",
       pickupTitle: "Retirada no balcão", pickupText: "Retire seu pedido quando vir seu número na tela",
       orderNo: "Pedido nº", copy: "Copiar número do pedido", copied: "Número do pedido copiado",
-      yourOrder: "Seu pedido", products: "1 produto", points: "3000 pts", pickupAt: "Retirar em",
+      yourOrder: "Seu pedido", products: "1 produto", points: "3000 pts", pickupAt: "Retirar em", productName: "Casquinha Baunilha",
       anyQuestion: "Alguma dúvida?", faq: "Perguntas Frequentes",
       needHelp: "Precisa de ajuda?", writeUs: "Escreva-nos",
       study: "Projeto de estudo – exercício de rebuild de app"
