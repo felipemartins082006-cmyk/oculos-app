@@ -120,7 +120,10 @@ Diferenças em relação ao Android:
   listradas embaixo), todos na mesma régua; no modo Dia, a média por dia de cada mês. Tocar num mês mostra os valores.
 - **Investimentos por aportes**: cada aplicação é a soma do que você declarou que investiu (valor e data, com "+ Investi"
   para somar mais). O rendimento sai da porcentagem: renda fixa pelo índice (CDI, Selic, IPCA+ ou prefixado) e renda
-  variável por uma % ao ano. Sem lançar proventos e sem média. O Patrimônio é montado com os aportes rendendo dia a dia.
+  variável por uma % ao ano, enquanto nenhum mês for lançado. O Patrimônio é montado com os aportes rendendo dia a dia.
+- **Mês a mês e média automática**: em cada aplicação você lança o **montante** do mês e **quanto rendeu** (o mês
+  passado já vem escolhido; na lista há o botão "+ Novembro: rendeu"). A **média automática** se forma sozinha com
+  todos os meses lançados, em R$ por mês e em % sobre o montante, e passa a valer no lugar da taxa.
 - **Tijolo verde editável**: nos blocos (Dinheiro e VR), tocar no verde abre o valor livre do mês para você editar
   (no modo Dia, o valor por dia). Deixar vazio volta ao automático. Vale para o disponível, as frases e o histórico.
 - **Cartões no Início mostram a fatura atual**: só as compras desde o último pagamento/fechamento (sem isso, desde o dia

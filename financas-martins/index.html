@@ -614,11 +614,21 @@
     <div class="ap-total" id="ap-total"></div>
     <div class="prov-list" id="ap-list"></div>
   </div>
-  <div id="inv-fixa-box">
-    <span class="flbl-t">Rende pelo</span>
-    <div class="pick-row" id="inv-index"></div>
+  <div class="fs">
+    <span class="fs-lbl">Mês a mês: montante e quanto rendeu</span>
+    <div class="mh-add"><input type="hidden" id="mh-month"><button type="button" class="field-btn" data-pick="month" data-for="mh-month" data-empty="Mês"></button>
+      <input id="mh-bal" inputmode="decimal" placeholder="Montante" aria-label="Montante no mês"><input id="mh-v" inputmode="decimal" placeholder="Rendeu" aria-label="Quanto rendeu"><button type="button" class="ghost" id="mh-add">Lançar</button></div>
+    <div class="avg-box hidden" id="mh-avg"></div>
+    <div class="prov-list" id="mh-list"></div>
   </div>
-  <label class="flbl"><span id="inv-rate-lbl">% do CDI</span><input id="inv-rate" inputmode="decimal"></label>
+  <div id="inv-rate-box">
+    <p class="inv-rate-note" id="inv-rate-note"></p>
+    <div id="inv-fixa-box">
+      <span class="flbl-t">Rende pelo</span>
+      <div class="pick-row" id="inv-index"></div>
+    </div>
+    <label class="flbl"><span id="inv-rate-lbl">% do CDI</span><input id="inv-rate" inputmode="decimal"></label>
+  </div>
   <p class="inc-preview" id="inv-preview"></p>
   <div class="sheet-actions">
     <button type="button" class="ghost danger hidden" id="inv-delete">Excluir</button>

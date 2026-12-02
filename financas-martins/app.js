@@ -1754,6 +1754,8 @@
       const tt = invTotals(); rows.push([], ['Total', '', '', '', tt.amount, tt.monthly]);
       const aps = invCfg().holdings.flatMap(h => (h.aportes || []).map(x => [h.name, toDate(x.d), x.v]));
       if (aps.length) { rows.push([], ['O que você investiu', 'Data', 'Valor']); aps.sort((a, b) => a[1] - b[1]).forEach(r => rows.push(r)); }
+      const mm = invCfg().holdings.flatMap(h => monthsOf(h).map(x => [h.name, x.m, +x.v || 0, +x.bal || '']));
+      if (mm.length) { rows.push([], ['Mês a mês', 'Mês', 'Rendeu', 'Montante']); mm.sort((a, b) => a[1].localeCompare(b[1])).forEach(r => rows.push(r)); }
       X.utils.book_append_sheet(wb, sheetFrom(rows, [28, 16, 20, 14, 18, 22], [2, 4, 5]), 'Investimentos');
     }
 
@@ -2834,7 +2836,19 @@
     h.amount = investedOf(h);
     return h;
   }
+  // mês a mês: montante no mês e quanto rendeu. A média se forma sozinha com os meses lançados.
+  const monthsOf = h => (h.history || []).filter(x => (+x.v || 0) > 0 || (+x.bal || 0) > 0).slice().sort((a, b) => a.m.localeCompare(b.m));
+  function rendStats(h) {
+    const ms = monthsOf(h).filter(x => (+x.v || 0) > 0);
+    if (!ms.length) return null;
+    const avg = ms.reduce((a, x) => a + +x.v, 0) / ms.length;
+    const withBal = ms.filter(x => +x.bal > 0);
+    const pct = withBal.length ? withBal.reduce((a, x) => a + x.v / x.bal, 0) / withBal.length : (+h.amount > 0 ? avg / +h.amount : 0);
+    return { avg: r2(avg), pct, n: ms.length, months: ms.map(x => x.m) };
+  }
+  const lastBal = h => { const ms = monthsOf(h).filter(x => +x.bal > 0); return ms[ms.length - 1] || null; };
   function holdingAnnual(h) {
+    const st = rendStats(h); if (st) return Math.pow(1 + st.pct, 12) - 1;
     const r = invCfg().rates, x = (+h.rate || 0) / 100;
     if (h.kind === 'variavel') return x;
     if (h.index === 'cdi') return (+r.cdi / 100) * x;
@@ -2852,7 +2866,7 @@
   }
   const monthShort = m => `${MES[+m.slice(5, 7) - 1]}/${m.slice(2, 4)}`;
   const pct1 = v => (v * 100).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%';
-  const holdingMonthly = h => (+h.amount || 0) * (Math.pow(1 + holdingAnnual(h), 1 / 12) - 1);
+  const holdingMonthly = h => { const st = rendStats(h); return st ? st.avg : (+h.amount || 0) * (Math.pow(1 + holdingAnnual(h), 1 / 12) - 1); };
   function invTotals() {
     const hs = invCfg().holdings;
     const fixa = hs.filter(h => h.kind === 'fixa'), vari = hs.filter(h => h.kind === 'variavel');
@@ -2906,8 +2920,8 @@
     counted += cnt; total += tt.monthly;
     const reinv = r2(tt.monthly - cnt);
     const invTag = reinv > 0 ? ['re', cnt > 0 ? 'parte reinvestida' : 'reinvestido'] : ['on', 'no dia a dia'];
-    if (iv.holdings.some(h => h.kind === 'fixa')) lines.push(row('trend', '#38d9a9', 'Renda fixa', `rendimento estimado de ${fmt(tt.fixaAmt)}`, tt.fixaM, invTag));
-    if (iv.holdings.some(h => h.kind === 'variavel')) lines.push(row('wallet', '#d4fc79', 'Renda variável', `rendimento estimado de ${fmt(tt.varAmt)}`, tt.varM, invTag));
+    if (iv.holdings.some(h => h.kind === 'fixa')) lines.push(row('trend', '#38d9a9', 'Renda fixa', `média do que rendeu (ou estimativa) de ${fmt(tt.fixaAmt)}`, tt.fixaM, invTag));
+    if (iv.holdings.some(h => h.kind === 'variavel')) lines.push(row('wallet', '#d4fc79', 'Renda variável', `média do que rendeu (ou estimativa) de ${fmt(tt.varAmt)}`, tt.varM, invTag));
     const pctv = iv.count?.pct ?? 100;
     el.innerHTML = `<div class="card consol">
       <div class="card-head"><div><h3>Quanto você recebe por mês</h3><p>Dinheiro e vale ficam separados, cada coisa no seu lugar</p></div></div>
@@ -2957,17 +2971,32 @@
     renderConsol($('#consol-inv'));
     renderAporte(proj, tt);
     const item = h => {
-      const m = holdingMonthly(h), ap = aportesOf(h), last = ap[ap.length - 1];
-      const sub = h.kind === 'fixa' ? `${String(h.rate ?? '').replace('.', ',')}${INDEXES[h.index]?.unit || ''} · ${pct1(holdingAnnual(h))} ao ano` : `${pct1(holdingAnnual(h))} ao ano`;
+      const m = holdingMonthly(h), st = rendStats(h), lb = lastBal(h);
+      const sub = st ? `média de ${st.n} ${st.n === 1 ? 'mês' : 'meses'} · ${(st.pct * 100).toFixed(2).replace('.', ',')}% ao mês`
+        : h.kind === 'fixa' ? `${String(h.rate ?? '').replace('.', ',')}${INDEXES[h.index]?.unit || ''} · ${pct1(holdingAnnual(h))} ao ano (estimado)` : `${pct1(holdingAnnual(h))} ao ano (estimado)`;
+      const pm = addMonths(todayStr().slice(0, 7), -1), has = (h.history || []).some(x => x.m === pm && (+x.v > 0 || +x.bal > 0));
       return `<div class="inv-row"><button class="inc-item" data-inv="${h.id}"><span class="tile" style="background:${alpha(h.kind === 'fixa' ? '#38d9a9' : '#d4fc79', .14)};color:${h.kind === 'fixa' ? '#38d9a9' : '#d4fc79'}">${svg(h.kind === 'fixa' ? 'trend' : 'wallet')}</span>
-        <span class="grow"><b>${esc(h.name)}</b><small>${fmt(+h.amount || 0)} investidos · ${sub}</small></span><span class="inv-m"><b>${fmt(m)}</b><small>por mês</small></span></button>
-        <button class="quick-prov" data-qap="${h.id}">+ Investi${last ? ` <small>· último: ${fmt(last.v)} em ${shortDate(last.d)}</small>` : ''}</button></div>`;
+        <span class="grow"><b>${esc(h.name)}</b><small>${fmt(+h.amount || 0)} investidos${lb ? ` · montante ${fmt(lb.bal)} (${monthShort(lb.m)})` : ''}</small><small>${sub}</small></span><span class="inv-m"><b>${fmt(m)}</b><small>${st ? 'média/mês' : 'por mês'}</small></span></button>
+        <div class="inv-quick"><button class="quick-prov" data-qap="${h.id}">+ Investi</button><button class="quick-prov" data-qmes="${h.id}">${has ? '✓' : '+'} ${cap(MES_LONGO[+pm.slice(5) - 1])}: rendeu${has ? ' · editar' : ''}</button></div></div>`;
     };
     const hs = iv.holdings;
     $('#inv-fixa').innerHTML = hs.filter(h => h.kind === 'fixa').map(item).join('') || `<button class="inc-empty" data-addinv="fixa">CDB, Tesouro, LCI/LCA, poupança… Declare quanto investiu; o rendimento sai da taxa (CDI, Selic, IPCA+ ou prefixado).</button>`;
     $('#inv-variavel').innerHTML = hs.filter(h => h.kind === 'variavel').map(item).join('') || `<button class="inc-empty" data-addinv="variavel">Ações, FIIs, ETFs… Declare quanto investiu e quanto rende ao ano (%).</button>`;
     $$('#view-invest [data-addinv]').forEach(b => { b.onclick = () => openInv(null, b.dataset.addinv); });
     $$('#view-invest [data-inv]').forEach(b => b.addEventListener('click', () => openInv(hs.find(h => h.id === b.dataset.inv))));
+    $$('#view-invest [data-qmes]').forEach(b => b.addEventListener('click', async () => {
+      const h = hs.find(x => x.id === b.dataset.qmes); if (!h) return;
+      const pm = addMonths(todayStr().slice(0, 7), -1), nome = MES_LONGO[+pm.slice(5) - 1], ex = (h.history || []).find(x => x.m === pm);
+      const v = await openDlg({ title: `Quanto ${h.name} rendeu em ${nome}?`, text: 'Dividendos, juros, rendimento do mês. Entra na média automática.', icon: 'trend', ok: 'Próximo', input: { value: ex?.v ? (+ex.v).toFixed(2).replace('.', ',') : '', placeholder: 'R$ 0,00', mode: 'decimal' } });
+      if (typeof v !== 'string') return;
+      const rv = Parsers.parseAmount(v); if (!isFinite(rv) || rv < 0) { toast('Valor inválido'); return; }
+      const bv = await openDlg({ title: `Montante em ${nome}`, text: `Quanto tinha em ${h.name} no fim de ${nome} (o saldo que aparece na corretora/banco). Pode deixar vazio.`, icon: 'wallet', ok: 'Salvar', input: { value: ex?.bal ? (+ex.bal).toFixed(2).replace('.', ',') : '', placeholder: 'R$ 0,00', mode: 'decimal', allowEmpty: true } });
+      if (bv === null || bv === true) return;
+      const bal = String(bv).trim() ? Parsers.parseAmount(bv) : null;
+      setMonth(h, pm, rv, isFinite(bal) ? bal : null);
+      save(); render();
+      const st = rendStats(h); toast(`${cap(nome)}: rendeu ${fmt(rv)} · média agora ${fmt(st?.avg || 0)} (${st?.n || 0} ${st?.n === 1 ? 'mês' : 'meses'})`);
+    }));
     $$('#view-invest [data-qap]').forEach(b => b.addEventListener('click', async () => {
       const h = hs.find(x => x.id === b.dataset.qap); if (!h) return;
       const val = await askText({ title: `Quanto você investiu em ${h.name}?`, text: 'Esse valor soma no total investido (com a data de hoje). Para outra data, abra a aplicação.', icon: 'trend', ok: 'Somar', input: { placeholder: 'R$ 0,00', mode: 'decimal' } });
@@ -3100,12 +3129,20 @@
     });
   }
 
-  const invEd = { editing: null, kind: 'fixa', index: 'cdi', aportes: [] };
+  // grava o mês (substitui o que havia no mesmo mês)
+  function setMonth(h, m, v, bal) {
+    h.history ||= [];
+    const ex = h.history.find(x => x.m === m), e = { m, v: r2(+v || 0), ...(bal != null && bal > 0 ? { bal: r2(bal) } : {}) };
+    if (ex) { ex.v = e.v; if (e.bal != null) ex.bal = e.bal; else delete ex.bal; } else h.history.push(e);
+  }
+  const invEd = { editing: null, kind: 'fixa', index: 'cdi', aportes: [], history: [] };
   function openInv(h, kind) {
     invEd.editing = h || null;
     invEd.kind = h?.kind || kind || 'fixa';
     invEd.index = h?.index || 'cdi';
     invEd.aportes = (h?.aportes || []).map(x => ({ ...x }));
+    invEd.history = (h?.history || []).map(x => ({ ...x }));
+    $('#mh-month').value = addMonths(todayStr().slice(0, 7), -1); $('#mh-v').value = ''; $('#mh-bal').value = '';
     $('#inv-title').textContent = h ? 'Editar aplicação' : 'Nova aplicação';
     $('#inv-name').value = h?.name || '';
     $('#inv-rate').value = h?.rate != null ? String(h.rate).replace('.', ',') : String(invEd.kind === 'variavel' ? 10 : INDEXES[invEd.index].def);
@@ -3116,7 +3153,7 @@
     $('#inv-sheet').classList.remove('hidden'); $('#inv-backdrop').classList.remove('hidden');
   }
   const closeInv = () => { $('#inv-sheet').classList.add('hidden'); $('#inv-backdrop').classList.add('hidden'); };
-  const draftHolding = () => ({ kind: invEd.kind, index: invEd.kind === 'fixa' ? invEd.index : null, rate: Parsers.parseAmount($('#inv-rate').value) || 0, aportes: invEd.aportes, amount: r2(invEd.aportes.reduce((a, x) => a + x.v, 0)) });
+  const draftHolding = () => ({ kind: invEd.kind, index: invEd.kind === 'fixa' ? invEd.index : null, rate: Parsers.parseAmount($('#inv-rate').value) || 0, aportes: invEd.aportes, history: invEd.history, amount: r2(invEd.aportes.reduce((a, x) => a + x.v, 0)) });
   function syncInv() {
     $$('#inv-kind button').forEach(b => b.classList.toggle('active', b.dataset.k === invEd.kind));
     $('#inv-fixa-box').classList.toggle('hidden', invEd.kind !== 'fixa');
@@ -3126,9 +3163,25 @@
     $('#ap-total').innerHTML = `<span>Total investido</span><b>${fmt(h.amount)}</b>`;
     $('#ap-list').innerHTML = ap.map(x => `<div class="prov-row"><span>${shortDate(x.d)}</span><b>${fmt(x.v)}</b><button type="button" data-rmap="${x.id}" aria-label="Remover">×</button></div>`).join('') || `<p class="empty-note" style="padding:4px 2px">Nenhum valor declarado ainda. Digite quanto investiu e toque em Somar.</p>`;
     $$('#ap-list [data-rmap]').forEach(b => b.addEventListener('click', () => { invEd.aportes = invEd.aportes.filter(x => x.id !== b.dataset.rmap); syncInv(); }));
+    // mês a mês + média automática
+    const ms = monthsOf(h).slice().reverse(), st = rendStats(h);
+    $('#mh-list').innerHTML = ms.map(x => `<div class="prov-row"><span>${cap(MES_LONGO[+x.m.slice(5) - 1])}/${x.m.slice(2, 4)}${x.bal ? `<small>montante ${fmt(x.bal)}</small>` : ''}</span><b>${fmt(+x.v || 0)}${x.bal && x.v ? `<small>${(x.v / x.bal * 100).toFixed(2).replace('.', ',')}%</small>` : ''}</b><button type="button" data-rmmh="${x.m}" aria-label="Remover">×</button></div>`).join('') || `<p class="empty-note" style="padding:4px 2px">Nenhum mês lançado. Lance quanto rendeu (o mês passado já vem escolhido).</p>`;
+    $$('#mh-list [data-rmmh]').forEach(b => b.addEventListener('click', () => { invEd.history = invEd.history.filter(x => x.m !== b.dataset.rmmh); syncInv(); }));
+    $('#mh-avg').classList.toggle('hidden', !st);
+    if (st) $('#mh-avg').innerHTML = `<small>Média automática</small><b>${fmt(st.avg)} <span>por mês</span></b><span class="avg-from">${(st.pct * 100).toFixed(2).replace('.', ',')}% ao mês sobre o montante · de ${st.n} ${st.n === 1 ? 'mês' : 'meses'}: ${st.months.map(monthShort).join(', ')}</span>`;
+    $('#inv-rate-box').classList.toggle('muted-box', !!st);
+    $('#inv-rate-note').textContent = st ? 'Com meses lançados, vale a média do que rendeu (a taxa abaixo fica só de reserva).' : 'Ainda sem meses lançados: o rendimento é estimado por esta taxa.';
     const m = holdingMonthly(h);
-    $('#inv-preview').textContent = h.amount ? `Rende cerca de ${fmt(m)} por mês (${pct1(holdingAnnual(h))} ao ano, bruto, antes do IR).` : '';
+    $('#inv-preview').textContent = h.amount ? (st ? `Média de ${fmt(m)} por mês (${pct1(holdingAnnual(h))} ao ano no ritmo atual).` : `Rende cerca de ${fmt(m)} por mês (${pct1(holdingAnnual(h))} ao ano, bruto, antes do IR).`) : '';
   }
+  const addMonthRow = () => {
+    const mk = $('#mh-month').value, v = Parsers.parseAmount($('#mh-v').value), bal = Parsers.parseAmount($('#mh-bal').value);
+    if (!mk) { toast('Escolha o mês'); return false; }
+    if (!(isFinite(v) && v >= 0) && !(isFinite(bal) && bal > 0)) { $('#mh-v').focus(); toast('Digite quanto rendeu'); return false; }
+    const tmp = { history: invEd.history }; setMonth(tmp, mk, isFinite(v) ? v : 0, isFinite(bal) ? bal : null); invEd.history = tmp.history;
+    $('#mh-v').value = ''; $('#mh-bal').value = ''; syncInv(); return true;
+  };
+  $('#mh-add').addEventListener('click', addMonthRow);
   $('#inv-kind').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const was = invEd.kind; invEd.kind = b.dataset.k; if (was !== invEd.kind && !invEd.editing) $('#inv-rate').value = String(invEd.kind === 'variavel' ? 10 : INDEXES[invEd.index].def); syncInv(); });
   $('#inv-index').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -3155,10 +3208,11 @@
   $('#inv-sheet').addEventListener('submit', e => {
     e.preventDefault();
     if (Parsers.parseAmount($('#ap-value').value) > 0) addAporte(); // digitou e não tocou em Somar: soma também
+    if (Parsers.parseAmount($('#mh-v').value) > 0 || Parsers.parseAmount($('#mh-bal').value) > 0) addMonthRow();
     const h = draftHolding();
     const name = $('#inv-name').value.trim() || (h.kind === 'fixa' ? `Renda fixa (${INDEXES[h.index].name})` : 'Renda variável');
     if (!(h.amount > 0)) { $('#ap-value').focus(); toast('Digite quanto investiu'); return; }
-    const data = { name, kind: h.kind, index: h.index, rate: h.rate, aportes: h.aportes, amount: h.amount };
+    const data = { name, kind: h.kind, index: h.index, rate: h.rate, aportes: h.aportes, history: h.history, amount: h.amount };
     const iv = invCfg();
     if (invEd.editing) Object.assign(iv.holdings.find(x => x.id === invEd.editing.id), data); else iv.holdings.push({ id: uid(), ...data });
     save(); closeInv(); render(); toast(`${name}: ${fmt(h.amount)} investidos · ${fmt(holdingMonthly(data))} por mês`);

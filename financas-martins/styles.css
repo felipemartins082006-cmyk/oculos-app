@@ -1331,3 +1331,14 @@ details.more .when { justify-content: flex-start; }
 .ap-total b { font-size: 17px; color: var(--text); font-variant-numeric: tabular-nums; }
 .quick-prov small { font-weight: 600; color: var(--muted); }
 .pt-row.fut { opacity: .65; }
+
+/* investimentos: mês a mês */
+.mh-add { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, .9fr) auto; gap: 6px; }
+.mh-add input { min-height: 48px !important; font-size: 14.5px !important; padding: 8px 10px !important; }
+.mh-add .field-btn { font-size: 13px; padding: 8px; }
+.mh-add .ghost { width: auto; padding: 0 12px; }
+.prov-row span small, .prov-row b small { display: block; font-size: 11.5px; color: var(--muted); font-weight: 600; }
+.inv-rate-note { margin: 0 2px 6px; font-size: 12.5px; color: var(--muted); }
+#inv-rate-box.muted-box { opacity: .55; }
+.inv-quick { display: grid; grid-template-columns: auto 1fr; gap: 6px; }
+.inc-item .grow small + small { display: block; }
