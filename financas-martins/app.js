@@ -27,6 +27,9 @@
     cash: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>',
     file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 18v-6M9 15l3 3 3-3"/>',
     ok: '<path d="M5 12.5l4.5 4.5L19 7"/>',
+    face: '<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M9 9.5v1M15 9.5v1M12 9.5v3.5h-1M9.5 15.5c1.4 1.2 3.6 1.2 5 0"/>',
+    shield: '<path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.3-7.5 9.5-4.3-1.2-7.5-4.9-7.5-9.5V6z"/><path d="M9 12l2.2 2.2L15.5 10"/>',
+    mail: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7l8.5 6 8.5-6"/>',
     lock: '<rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
     user: '<circle cx="12" cy="8" r="4"/><path d="M4 20.5c1.4-3.6 4.4-5.5 8-5.5s6.6 1.9 8 5.5"/>',
     power: '<path d="M12 3v8"/><path d="M6.3 7.3a8 8 0 1 0 11.4 0"/>',
@@ -3242,6 +3245,7 @@
           if (!isOpen(s)) {
             const pw = await askPw(`Senha de “${s.name}”`, `Esse painel é a conta “${s.login.user}”. Digite a senha para abrir.`, 'Entrar'); if (pw == null) return;
             if (!(await checkPw(s, pw))) { toast('Senha incorreta'); return; }
+            if (!(await verifySteps(s))) { toast('Verificação não concluída'); return; }
             markOpen(id);
           }
           switchSpace(id);
@@ -3357,6 +3361,7 @@
     const u = normUser($('#al-user').value), pw = $('#al-pw').value, sp = spaces.list.find(x => x.login?.user === u);
     if (!u || !pw) { $('#al-msg').textContent = 'Digite o usuário e a senha'; return; }
     if (!sp || !(await checkPw(sp, pw))) { $('#al-msg').textContent = 'Usuário ou senha incorretos'; $('#al-pw').value = ''; $('#al-pw').focus(); return; }
+    if (!(await verifySteps(sp))) { $('#al-msg').textContent = 'Verificação não concluída. Tente de novo.'; $('#al-pw').value = ''; return; }
     setUnlocked([sp.id]); seeWelcome(); enterSpace(sp.id); toast(`Olá! Conta “${sp.name}” aberta`);
   });
   $('#auth-new').addEventListener('submit', async e => {
@@ -3424,18 +3429,21 @@
   function renderAcct() {
     const sp = currentSpace(), el = $('#acct-body'); if (!el) return;
     el.innerHTML = locked(sp)
-      ? `<div class="acct-who"><span class="space-av" style="background:${sp.color}">${esc(sp.name.trim()[0]?.toUpperCase() || '?')}</span><span class="grow"><b>${esc(sp.name)}</b><small>Usuário: ${esc(sp.login.user)} · protegido com senha</small></span></div>
+      ? `<div class="acct-who"><span class="space-av" style="background:${sp.color}">${esc(sp.name.trim()[0]?.toUpperCase() || '?')}</span><span class="grow"><b>${esc(sp.name)}</b><small>Usuário: ${esc(sp.login.user)} · senha${stepsOf(sp).length ? ' + ' + stepsOf(sp).join(' + ') : ''}</small></span></div>
+        ${stepsHtml(sp)}
         <div class="acct-acts"><button class="ghost small" data-acct="pw">Trocar senha</button><button class="ghost small" data-acct="off">Tirar a senha</button></div>
         <button class="cta" data-acct="out">Sair da conta</button>`
       : `<p class="acct-note">Este painel abre sem senha. Crie um usuário e uma senha para que só quem souber entre nele.</p>
         <button class="cta" data-acct="new">Criar login e senha</button>`;
     el.insertAdjacentHTML('beforeend', `<p class="restore-note">A senha fica só neste celular. O arquivo de backup leva os dados e a conta: guarde-o em lugar seguro.${hasLogins() ? ' Ao abrir o app, ele pede o usuário e a senha; depois de 5 minutos fora, pede de novo.' : ''}</p>`);
     el.querySelectorAll('[data-acct]').forEach(b => b.addEventListener('click', () => acctAction(b.dataset.acct)));
+    el.querySelectorAll('[data-step]').forEach(b => b.addEventListener('click', () => toggleStep(b.dataset.step)));
   }
   const askPw = (title, text, ok = 'Continuar') => openDlg({ title, text, icon: 'lock', ok, input: { type: 'password', placeholder: 'Senha' } }).then(v => typeof v === 'string' ? v : null);
   async function acctAction(a) {
     const sp = currentSpace();
     if (a === 'out') { save(); setUnlocked([]); showAuth('login'); return; }
+    if (a === 'mail') { if (await configMail()) renderAcct(); return; }
     if (a === 'new' || a === 'pw') {
       if (a === 'pw') { const cur = await askPw('Senha atual', `Digite a senha atual de “${sp.login.user}”.`); if (cur == null) return; if (!(await checkPw(sp, cur))) { toast('Senha incorreta'); return; } }
       const user = a === 'pw' ? sp.login.user : await askText({ title: 'Escolha um usuário', text: 'É com ele que você entra. Sem espaços, pelo menos 3 letras.', icon: 'user', ok: 'Próximo', input: { value: normUser(sp.name), placeholder: 'ex.: felipe' } });
@@ -3452,6 +3460,169 @@
       if (!(await checkPw(sp, cur))) { toast('Senha incorreta'); return; }
       delete sp.login; saveSpaces(); save(); toast('Este painel abre sem senha agora'); renderAcct();
     }
+  }
+
+
+  /* =================== etapas de segurança de cada conta =================== */
+  // Depois da senha, cada conta pode pedir: biometria (digital ou rosto), código do app autenticador e código por e-mail.
+  const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+  const unb64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+  // biometria: no Android, a do próprio sistema; no iPhone/navegador, Face ID/Touch ID pelo WebAuthn
+  const bioWaits = {};
+  window.onBio = (id, ok, msg) => { const f = bioWaits[id]; delete bioWaits[id]; if (f) f({ ok, msg }); };
+  async function bioKind() {
+    if (window.Android?.bioStatus) { const st = window.Android.bioStatus(); return st === 'ok' ? 'android' : st === 'unenrolled' ? 'unenrolled' : null; }
+    try { if (window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()) return 'webauthn'; } catch (e) { /* */ }
+    return null;
+  }
+  const bioName = () => IS_IOS ? 'Face ID ou Touch ID' : 'digital ou rosto';
+  function androidBio(title, sub) {
+    return new Promise(res => { const id = uid(); bioWaits[id] = res; try { window.Android.bioAuth(id, title, sub); } catch (e) { delete bioWaits[id]; res({ ok: false, msg: e.message }); } });
+  }
+  async function bioEnroll(sp) {
+    const k = await bioKind();
+    if (k === 'unenrolled') { toast('Cadastre uma digital ou o rosto nas configurações do celular primeiro'); return null; }
+    if (!k) { toast('Este aparelho não tem biometria disponível'); return null; }
+    if (k === 'android') { const r = await androidBio('Ativar biometria', `Conta ${sp.login.user}`); return r.ok ? { on: true } : (r.msg && toast(r.msg), null); }
+    try {
+      const c = await navigator.credentials.create({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), rp: { name: 'Finanças Martins' },
+        user: { id: crypto.getRandomValues(new Uint8Array(16)), name: sp.login.user, displayName: sp.name },
+        pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+        authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' }, timeout: 60000 } });
+      return { on: true, cred: b64(c.rawId) };
+    } catch (e) { toast('Biometria não ativada'); return null; }
+  }
+  async function bioCheck(sp) {
+    const k = await bioKind();
+    if (!k || k === 'unenrolled') return 'skip'; // aparelho sem biometria: valem as outras etapas
+    if (k === 'android') { const r = await androidBio('Confirme que é você', `Entrar na conta ${sp.login.user}`); return r.ok; }
+    if (!sp.login.bio.cred) return 'skip';
+    try { await navigator.credentials.get({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), allowCredentials: [{ type: 'public-key', id: unb64(sp.login.bio.cred) }], userVerification: 'required', timeout: 60000 } }); return true; }
+    catch (e) { return false; }
+  }
+  // verificação em 2 passos: código de 6 números que muda a cada 30 s (Google Authenticator, Microsoft Authenticator…)
+  const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  const b32enc = a => { let bits = '', out = ''; for (const x of a) bits += x.toString(2).padStart(8, '0'); for (let i = 0; i < bits.length; i += 5) out += B32[parseInt(bits.slice(i, i + 5).padEnd(5, '0'), 2)]; return out; };
+  const b32dec = t => { let bits = ''; for (const c of t.replace(/[\s=]/g, '').toUpperCase()) { const v = B32.indexOf(c); if (v >= 0) bits += v.toString(2).padStart(5, '0'); } const out = []; for (let i = 0; i + 8 <= bits.length; i += 8) out.push(parseInt(bits.slice(i, i + 8), 2)); return new Uint8Array(out); };
+  async function totpAt(secret, step) {
+    const key = await crypto.subtle.importKey('raw', b32dec(secret), { name: 'HMAC', hash: 'SHA-1' }, false, ['sign']);
+    const msg = new ArrayBuffer(8), dv = new DataView(msg); dv.setUint32(0, Math.floor(step / 4294967296)); dv.setUint32(4, step >>> 0);
+    const h = new Uint8Array(await crypto.subtle.sign('HMAC', key, msg)), o = h[19] & 15;
+    return String((((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3]) % 1e6).padStart(6, '0');
+  }
+  async function totpOk(secret, code) {
+    code = String(code || '').replace(/\D/g, ''); if (code.length !== 6) return false;
+    const now = Math.floor(Date.now() / 30000);
+    for (const d of [0, -1, 1]) if ((await totpAt(secret, now + d)) === code) return true;
+    return false;
+  }
+  const otpUri = (sp, secret) => `otpauth://totp/${encodeURIComponent('Finanças Martins:' + sp.login.user)}?secret=${secret}&issuer=${encodeURIComponent('Finanças Martins')}&digits=6&period=30`;
+  function qrSvg(text) {
+    if (!window.qrcode) return '';
+    const q = qrcode(0, 'M'); q.addData(text); q.make();
+    return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+  }
+  function totpSetup(sp) {
+    const secret = b32enc(crypto.getRandomValues(new Uint8Array(20))), uri = otpUri(sp, secret);
+    return openPicker('Verificação em 2 passos', (body, done) => {
+      body.innerHTML = `<p class="restore-q">1. Instale um app autenticador (Google Authenticator, Microsoft Authenticator…).<br>2. No app, toque em <b>+</b> e leia o código abaixo, ou toque em “Abrir no autenticador”.<br>3. Digite o código de 6 números que aparecer.</p>
+        <div class="otp-qr">${qrSvg(uri)}</div>
+        <a class="ghost small otp-open" href="${uri}">Abrir no autenticador</a>
+        <div class="otp-key"><small>Ou digite esta chave no app</small><b>${secret.match(/.{1,4}/g).join(' ')}</b></div>
+        <form class="otp-row" autocomplete="off"><input inputmode="numeric" maxlength="7" placeholder="000000" aria-label="Código de 6 números"><button class="cta" type="submit">Confirmar</button></form>`;
+      const f = body.querySelector('form'), inp = f.querySelector('input');
+      f.addEventListener('submit', async e => { e.preventDefault(); if (await totpOk(secret, inp.value)) done({ secret }); else { inp.value = ''; inp.focus(); toast('Código incorreto. Use o código que está aparecendo agora no app.'); } });
+    });
+  }
+  // código por e-mail (pelo serviço EmailJS, configurado uma vez neste celular)
+  const MAIL_KEY = STORE_KEY + ':emailjs';
+  const mailCfg = () => { try { const c = JSON.parse(localStorage.getItem(MAIL_KEY)); return c?.service && c?.template && c?.key ? c : null; } catch (e) { return null; } };
+  const validEmail = e => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(e || '').trim());
+  const maskEmail = e => { const [u, d] = String(e).split('@'); return `${u.slice(0, 2)}${'•'.repeat(Math.max(1, u.length - 2))}@${d}`; };
+  async function sendMailCode(sp, addr, code) {
+    const c = mailCfg(); if (!c) { toast('Configure o envio de e-mail em Mais → Conta e senha'); return false; }
+    try {
+      const r = await fetch('https://api.emailjs.com/api/v1.0/email/send', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ service_id: c.service, template_id: c.template, user_id: c.key, template_params: { to_email: addr, email: addr, code, passcode: code, user: sp.login.user, app_name: 'Finanças Martins' } }) });
+      if (r.ok) return true;
+      toast(`O serviço de e-mail recusou o envio (${r.status}). Confira as chaves.`); return false;
+    } catch (e) { toast('Sem internet: não consegui enviar o e-mail'); return false; }
+  }
+  const newCode = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 1e6).padStart(6, '0');
+  async function mailRound(sp, addr, title) {
+    let code = newCode(), at = Date.now();
+    toast('Enviando o código…');
+    if (!(await sendMailCode(sp, addr, code))) return false;
+    for (let i = 0; i < 4; i++) {
+      const v = await openDlg({ title, text: `Enviamos um código de 6 números para ${maskEmail(addr)}. Vale por 10 minutos. Não chegou? Veja o spam, ou deixe vazio e toque em Reenviar.`, icon: 'mail', ok: 'Confirmar', cancel: 'Cancelar', input: { mode: 'numeric', placeholder: '000000', allowEmpty: true } });
+      if (typeof v !== 'string') return false;
+      if (!v.trim()) { code = newCode(); at = Date.now(); if (!(await sendMailCode(sp, addr, code))) return false; toast('Código reenviado'); i--; continue; }
+      if (Date.now() - at > 10 * 60000) { toast('Código vencido: enviamos outro'); code = newCode(); at = Date.now(); if (!(await sendMailCode(sp, addr, code))) return false; continue; }
+      if (v.replace(/\D/g, '') === code) return true;
+      toast('Código incorreto');
+    }
+    return false;
+  }
+  // roda as etapas ligadas da conta, depois da senha certa
+  async function verifySteps(sp) {
+    const L = sp.login || {};
+    if (L.bio?.on) {
+      let ok = false;
+      for (let i = 0; i < 3 && !ok; i++) {
+        const r = await bioCheck(sp); if (r === 'skip') { ok = true; break; }
+        ok = r; if (!ok && !(await ask({ title: 'Biometria não confirmada', text: `Tente de novo com ${bioName()}.`, ok: 'Tentar de novo', icon: 'lock' }))) return false;
+      }
+      if (!ok) return false;
+    }
+    if (L.totp?.secret) {
+      let ok = false;
+      for (let i = 0; i < 4 && !ok; i++) {
+        const v = await openDlg({ title: 'Verificação em 2 passos', text: 'Abra o app autenticador e digite o código de 6 números de “Finanças Martins”.', icon: 'lock', ok: 'Confirmar', input: { mode: 'numeric', placeholder: '000000' } });
+        if (typeof v !== 'string') return false;
+        ok = await totpOk(L.totp.secret, v); if (!ok) toast('Código incorreto');
+      }
+      if (!ok) return false;
+    }
+    if (L.email?.on && L.email.addr) { if (!(await mailRound(sp, L.email.addr, 'Código enviado por e-mail'))) return false; }
+    return true;
+  }
+  const stepsOf = sp => [sp.login?.bio?.on && 'biometria', sp.login?.totp?.secret && 'app autenticador', sp.login?.email?.on && 'e-mail'].filter(Boolean);
+  async function configMail() {
+    const c = mailCfg() || {};
+    if (!(await ask({ title: 'Envio de e-mail (EmailJS)', icon: 'mail', ok: 'Continuar',
+      text: 'Para o app mandar o código, use uma conta grátis do EmailJS (emailjs.com):\n\n1. Em Email Services, conecte seu Gmail → copie o Service ID.\n2. Em Email Templates, crie um modelo: em “To Email” escreva {{to_email}} e no texto use {{code}} → copie o Template ID.\n3. Em Account, copie a Public Key.\n\nAs chaves ficam salvas só neste celular.' }))) return false;
+    const service = await askText({ title: 'Service ID', icon: 'mail', ok: 'Próximo', input: { value: c.service || '', placeholder: 'service_xxxxxxx' } }); if (!service) return false;
+    const template = await askText({ title: 'Template ID', icon: 'mail', ok: 'Próximo', input: { value: c.template || '', placeholder: 'template_xxxxxxx' } }); if (!template) return false;
+    const key = await askText({ title: 'Public Key', icon: 'mail', ok: 'Salvar', input: { value: c.key || '', placeholder: 'chave pública da conta' } }); if (!key) return false;
+    try { localStorage.setItem(MAIL_KEY, JSON.stringify({ service: service.trim(), template: template.trim(), key: key.trim() })); } catch (e) { /* */ }
+    toast('Envio de e-mail configurado'); return true;
+  }
+  async function toggleStep(step) {
+    const sp = currentSpace(), L = sp.login; if (!L) return;
+    const on = step === 'bio' ? L.bio?.on : step === 'totp' ? !!L.totp?.secret : L.email?.on;
+    const pw = await askPw(on ? 'Desligar esta etapa?' : 'Confirme sua senha', on ? 'Digite a senha da conta para desligar.' : 'Digite a senha da conta para ligar esta etapa.', on ? 'Desligar' : 'Continuar');
+    if (pw == null) return; if (!(await checkPw(sp, pw))) { toast('Senha incorreta'); return; }
+    if (on) { if (step === 'bio') delete L.bio; else if (step === 'totp') delete L.totp; else delete L.email; saveSpaces(); save(); renderAcct(); toast('Etapa desligada'); return; }
+    if (step === 'bio') { const r = await bioEnroll(sp); if (!r) return; L.bio = r; toast(`Biometria ligada: ${bioName()} ao entrar`); }
+    if (step === 'totp') { const r = await totpSetup(sp); if (!r) return; L.totp = r; toast('Verificação em 2 passos ligada'); }
+    if (step === 'email') {
+      if (!mailCfg() && !(await configMail())) return;
+      const addr = await askText({ title: 'Seu e-mail', text: 'O código de cada entrada vai para este e-mail.', icon: 'mail', ok: 'Enviar código', input: { value: L.email?.addr || '', placeholder: 'voce@gmail.com', mode: 'email' } });
+      if (!addr) return; if (!validEmail(addr)) { toast('E-mail inválido'); return; }
+      if (!(await mailRound(sp, addr.trim(), 'Confirme seu e-mail'))) return;
+      L.email = { on: true, addr: addr.trim().toLowerCase() }; toast('Código por e-mail ligado');
+    }
+    saveSpaces(); save(); renderAcct();
+  }
+  function stepsHtml(sp) {
+    const L = sp.login, sw = on => `<span class="switch ${on ? 'on' : ''}" aria-hidden="true"><i></i></span>`;
+    const row = (k, ic, t, d, on) => `<button class="sec-row" data-step="${k}" role="switch" aria-checked="${!!on}"><span class="sec-ic">${svg(ic)}</span><span class="grow"><b>${t}</b><small>${d}</small></span>${sw(on)}</button>`;
+    const mc = mailCfg();
+    return `<div class="sec-steps"><span class="fs-lbl">Etapas de segurança ao entrar</span>
+      ${row('bio', 'face', 'Biometria e rosto', IS_IOS ? 'Face ID ou Touch ID' : 'Digital ou reconhecimento facial do celular', L.bio?.on)}
+      ${row('totp', 'shield', 'Verificação em 2 passos', 'Código do app autenticador (Google Authenticator)', !!L.totp?.secret)}
+      ${row('email', 'mail', 'Código por e-mail', L.email?.on ? `Envia para ${esc(maskEmail(L.email.addr))} · precisa de internet` : 'Envia um código para o seu e-mail · precisa de internet', L.email?.on)}
+      <button class="link sec-mail" data-acct="mail">${mc ? 'Envio de e-mail configurado · alterar chaves' : 'Configurar envio de e-mail (EmailJS)'}</button></div>`;
   }
 
   /* =================== backup =================== */

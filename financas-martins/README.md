@@ -126,6 +126,11 @@ Diferenças em relação ao Android:
   com dados só dela; ao abrir o app (e depois de 5 minutos fora) ele pede usuário e senha. Em Mais → **Conta e senha**:
   criar login para o painel aberto, trocar ou tirar a senha e sair. A senha não é guardada, só um resumo (PBKDF2).
   O backup leva as contas junto. "Esqueci a senha" abre um backup como painel novo sem senha ou apaga a conta.
+- **Etapas de segurança de cada conta** (Mais → Conta e senha), pedidas depois da senha ao entrar:
+  **biometria e rosto** (Android: digital ou reconhecimento facial do sistema; iPhone: Face ID/Touch ID),
+  **verificação em 2 passos** (código de 6 números de um app autenticador, com QR code para cadastrar) e
+  **código por e-mail** (enviado pelo serviço EmailJS, cujas chaves cada celular configura uma vez; precisa de
+  internet, por isso o APK agora tem a permissão de internet, usada só para esse envio).
 - **Mês a mês e média automática**: em cada aplicação você lança o **montante** do mês e **quanto rendeu** (o mês
   passado já vem escolhido; na lista há o botão "+ Novembro: rendeu"). A **média automática** se forma sozinha com
   todos os meses lançados, em R$ por mês e em % sobre o montante, e passa a valer no lugar da taxa.

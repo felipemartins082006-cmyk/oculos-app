@@ -1371,3 +1371,30 @@ html.auth-open body { overflow: hidden; }
 .acct-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0 10px; }
 .acct-note { margin: 0 0 12px; color: var(--muted); font-size: 13.5px; }
 #acct-body .restore-note { margin-top: 10px; }
+
+/* janelas por cima da tela de entrada */
+html.auth-open .dlg-backdrop { z-index: 90; }
+html.auth-open #dlg { z-index: 91; }
+html.auth-open .pick-backdrop { z-index: 88; }
+html.auth-open .sheet.picker { z-index: 89; }
+html.auth-open #toast { z-index: 95; }
+/* etapas de segurança */
+.sec-steps { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.sec-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 12px; border-radius: 16px; border: 1px solid rgba(255,255,255,.07); background: rgba(255,255,255,.035); color: inherit; font: inherit; }
+.sec-row small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 1px; }
+.sec-row .switch { pointer-events: none; flex: none; }
+.sec-ic { width: 38px; height: 38px; flex: none; border-radius: 12px; display: grid; place-items: center; background: rgba(94,228,154,.12); color: #5ee49a; }
+.sec-ic svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.sec-mail { align-self: flex-start; font-size: 13px; }
+.otp-qr { align-self: center; width: 200px; height: 200px; padding: 8px; background: #fff; border-radius: 16px; }
+.otp-qr svg { width: 100%; height: 100%; display: block; }
+.otp-open { text-align: center; text-decoration: none; display: block; }
+.otp-key { text-align: center; }
+.otp-key small { display: block; color: var(--muted); font-size: 12px; }
+.otp-key b { font-family: ui-monospace, monospace; letter-spacing: .06em; font-size: 15px; word-break: break-all; }
+.otp-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.otp-row input { text-align: center; font-size: 20px; letter-spacing: .3em; }
+.otp-row .cta { width: auto; padding: 0 18px; }
+.otp-qr { margin: 4px auto; box-sizing: border-box; }
+.otp-open { display: flex !important; align-items: center; justify-content: center; min-height: 46px; padding: 0 14px; }
+.otp-key b { display: block; font-size: 13.5px; letter-spacing: .03em; }

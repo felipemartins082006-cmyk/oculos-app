@@ -18,7 +18,10 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.activity.ComponentActivity
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
@@ -32,9 +35,10 @@ import androidx.webkit.WebViewAssetLoader
 
 /**
  * O app é a versão web (pasta financas-martins/) rodando dentro de um WebView,
- * servida a partir do próprio APK. Não usa internet: os dados ficam salvos no celular.
+ * servida a partir do próprio APK. Os dados ficam salvos no celular (a internet só é usada para
+ * enviar o código de verificação por e-mail, quando a pessoa liga essa etapa).
  */
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
 
   private lateinit var web: WebView
 
@@ -140,9 +144,11 @@ class MainActivity : ComponentActivity() {
               request: WebResourceRequest,
           ): WebResourceResponse? = loader.shouldInterceptRequest(request.url)
 
-          // A página não navega para fora do app
-          override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
-              request.url.host != WebViewAssetLoader.DEFAULT_DOMAIN
+          // A página não navega para fora do app (exceto o link do app autenticador)
+          override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            if (request.url.scheme == "otpauth") runCatching { startActivity(Intent(Intent.ACTION_VIEW, request.url)) }
+            return request.url.host != WebViewAssetLoader.DEFAULT_DOMAIN
+          }
 
           override fun onPageFinished(view: WebView, url: String) {
             pageReady = true
@@ -255,6 +261,8 @@ class MainActivity : ComponentActivity() {
     web.saveState(outState)
   }
 
+  private val BIO = BiometricManager.Authenticators.BIOMETRIC_WEAK
+
   inner class Bridge {
     @JavascriptInterface
     fun saveFile(name: String, mime: String, content: String) {
@@ -292,6 +300,42 @@ class MainActivity : ComponentActivity() {
     fun setAutoBackup(on: Boolean) {
       prefs.edit().putBoolean("auto", on).apply()
       if (on) BackupWorker.schedule(this@MainActivity) else BackupWorker.cancel(this@MainActivity)
+    }
+
+    // Biometria do celular (digital ou rosto, o que estiver cadastrado): "ok", "none" (sem sensor) ou "unenrolled"
+    @JavascriptInterface
+    fun bioStatus(): String =
+        when (BiometricManager.from(this@MainActivity).canAuthenticate(BIO)) {
+          BiometricManager.BIOMETRIC_SUCCESS -> "ok"
+          BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> "unenrolled"
+          else -> "none"
+        }
+
+    // Mostra a janela de biometria do sistema; a resposta volta em window.onBio(id, ok, mensagem)
+    @JavascriptInterface
+    fun bioAuth(id: String, title: String, subtitle: String) {
+      runOnUiThread {
+        fun reply(ok: Boolean, msg: String) =
+            web.evaluateJavascript("window.onBio && onBio(${JSONObject.quote(id)}, $ok, ${JSONObject.quote(msg)})", null)
+        runCatching {
+          val prompt =
+              BiometricPrompt(
+                  this@MainActivity,
+                  ContextCompat.getMainExecutor(this@MainActivity),
+                  object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = reply(true, "")
+                    override fun onAuthenticationError(code: Int, err: CharSequence) = reply(false, err.toString())
+                  })
+          val info =
+              BiometricPrompt.PromptInfo.Builder()
+                  .setTitle(title)
+                  .setSubtitle(subtitle)
+                  .setAllowedAuthenticators(BIO)
+                  .setNegativeButtonText("Cancelar")
+                  .build()
+          prompt.authenticate(info)
+        }.onFailure { reply(false, it.message ?: "Biometria indisponível") }
+      }
     }
 
     // Quando foi o último backup automático (milissegundos; 0 = nunca)

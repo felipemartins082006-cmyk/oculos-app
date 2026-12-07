@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-  <!-- Sem permissão de internet: tudo roda e fica salvo só no celular. -->
+  <!-- Internet só para enviar o código de verificação por e-mail (quando a pessoa liga essa etapa).
+       Os dados continuam salvos só no celular. -->
+  <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
   <application
       android:allowBackup="false"
