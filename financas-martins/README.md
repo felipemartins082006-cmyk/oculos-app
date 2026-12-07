@@ -1,21 +1,50 @@
 # Finanças Martins
 
-App de finanças pessoais **só para celular**. Qualquer pessoa usa sem login nem cadastro: os dados ficam salvos só no próprio celular.
+App de finanças pessoais para celular. Funciona como **APK no Android** e como **site** no navegador do
+celular (Android e iPhone). Cada pessoa entra com uma conta: **Google**, **qualquer e-mail** (Gmail, UOL,
+Outlook...) ou uma **conta só deste celular**, que não precisa de internet.
 
 É um app web instalável: abra o endereço no celular e toque em **Instalar** (Android/Chrome) ou em
 **Compartilhar → Adicionar à Tela de Início** (iPhone/Safari). Depois ele abre pelo ícone, em tela cheia, como aplicativo.
+
+## Novidades da 6.0
+
+- **Login é o novo normal**: toda pessoa tem conta. Na abertura:
+  - **Entrar com Google** ou **Entrar com e-mail** (Gmail, UOL, Outlook, qualquer um): os dados ficam
+    guardados na conta, na nuvem do Google (Firebase). Entrou em outro celular ou no site, está tudo lá.
+  - **Conta só deste celular**: usuário e senha, sem internet, como na 5.3.
+  - Depois de entrar, quem está começando escolhe: **enviar uma fatura**, **restaurar um backup antigo** ou
+    **começar do zero**. Importar fatura e backup continua igual, a qualquer momento.
+- **Funciona com e sem internet**: o celular é a cópia principal. Sem internet, tudo que você faz fica
+  salvo e sobe sozinho quando a internet volta. Mudanças feitas em outro aparelho chegam em segundos.
+  Em Mais › Conta aparece quando foi a última sincronização.
+- **Conta deste celular pode ir para a nuvem**: em Mais › Conta, "Salvar na nuvem" leva o painel inteiro
+  para uma conta Google ou e-mail. As etapas de segurança (biometria, 2 passos, código por e-mail)
+  continuam valendo.
+- **Registro automático (Android)**: com a permissão de ler notificações, cada compra, Pix ou pagamento
+  que o banco avisa vira um lançamento na hora, com a marca "notificação" (Nubank, Itaú, Inter, Bradesco,
+  Santander, BB, Caixa, C6, PicPay, Mercado Pago, VR, Alelo e outros). Promoções, faturas e conversas
+  são ignoradas; nada repete. Liga e pausa em Mais › Registro automático.
+- **Fotos nos gastos**: no botão de câmera ao registrar (ou na ficha do lançamento), tire uma foto do que
+  comprou, do recibo ou do lugar, ou escolha da galeria. A foto é reduzida (uns 20 KB), fica no celular,
+  vai para a conta na nuvem e entra no backup.
+- **Site só para celular**: aberto no computador, o site mostra um código QR para abrir no celular
+  (dá para continuar no computador mesmo assim).
+- **Ligar a nuvem**: veja [GUIA-NUVEM.md](GUIA-NUVEM.md). Enquanto `cloud-config.js` estiver vazio, o app
+  oferece só a conta deste celular.
 
 ## Instalar no Android (APK)
 
 O arquivo **`FinancasMartins.apk`** desta pasta é o app pronto. Passe para o celular, abra e toque em
 Instalar (o Android pede para permitir "instalar apps desconhecidos" na primeira vez).
 
-- Não usa internet: o app nem tem permissão de internet. Tudo fica no celular.
+- Usa internet só para a conta na nuvem (login com Google/e-mail e sincronização). Sem internet, tudo
+  continua funcionando no celular e sobe sozinho quando a internet volta.
 - As bibliotecas de PDF, Excel e gráficos vão dentro do APK.
-- **O APK é sempre limpo**: leva só o código do app, nenhum dado. Os dados ficam no armazenamento do
-  app no celular de cada pessoa; quem instala do zero recebe o app vazio. Nada sai do celular sozinho
-  (backup do Google e transferência para celular novo estão desligados): os dados só saem pelo arquivo
-  de backup que você salva. Em Mais há "Apagar tudo deste celular" para voltar ao estado de recém-instalado.
+- **O APK é sempre limpo**: leva só o código do app, nenhum dado nem conta. Os dados ficam no armazenamento
+  do app no celular de cada pessoa; quem instala do zero recebe o app vazio. Nada sai do celular sozinho,
+  a não ser para a conta na nuvem da própria pessoa (quando ela entra com Google ou e-mail) e pelo arquivo
+  de backup que ela salva. Em Mais há "Apagar tudo deste celular" para voltar ao estado de recém-instalado.
 - Versões novas instalam por cima da anterior sem perder os dados (a chave de assinatura é fixa).
 
 ## Instalar no iPhone (iOS)
@@ -39,8 +68,8 @@ Diferenças em relação ao Android:
 
 - **Android**: não precisa desinstalar. Abra o APK novo e toque em **Atualizar**: os dados continuam
   (todas as versões são assinadas com a mesma chave).
-- Se desinstalar ou trocar de celular: na tela inicial vazia toque em **"Já usava o app? Restaurar um
-  backup"** (ou Mais › Restaurar um backup) e escolha o arquivo. O app aceita qualquer arquivo e confere o
+- Se desinstalar ou trocar de celular: com conta na nuvem, é só entrar de novo que tudo volta. Sem
+  nuvem, crie a conta e escolha **"Restaurar um backup antigo"** (ou Mais › Restaurar um backup). O app aceita qualquer arquivo e confere o
   conteúdo, então funciona mesmo se o WhatsApp/Drive mudar o nome para `.txt` ou tirar a extensão.
 - No Android também dá para tocar no arquivo de backup (Arquivos, WhatsApp, Drive, e-mail) e escolher
   **Abrir com Finanças**. Se escolher o backup sem querer na tela Importar, o app reconhece e oferece
@@ -267,4 +296,7 @@ e acesse http://localhost:8000. No GitHub Pages, fica em `/financas-martins/`.
 - `app.js`: dados, painel, registro manual, importação e ajustes
 - `parsers.js`: leitura dos extratos (OFX, CSV/TXT, Excel via SheetJS, PDF via pdf.js)
 - `vendor/`: Chart.js, pdf.js e SheetJS embutidos (funciona sem internet)
-- `android/`: projeto do APK (Kotlin + WebView)
+- `cloud-config.js`: configuração do Firebase (vazia = só contas deste celular)
+- `vendor/firebase.min.js`: login e banco de dados na nuvem (só carrega quando a nuvem está ligada)
+- `GUIA-NUVEM.md`: como criar o projeto no Firebase
+- `android/`: projeto do APK (Kotlin + WebView, login Google nativo, leitura de notificações de compra)
