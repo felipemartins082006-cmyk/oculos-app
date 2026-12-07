@@ -27,6 +27,8 @@
     cash: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>',
     file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 18v-6M9 15l3 3 3-3"/>',
     ok: '<path d="M5 12.5l4.5 4.5L19 7"/>',
+    lock: '<rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
+    user: '<circle cx="12" cy="8" r="4"/><path d="M4 20.5c1.4-3.6 4.4-5.5 8-5.5s6.6 1.9 8 5.5"/>',
     power: '<path d="M12 3v8"/><path d="M6.3 7.3a8 8 0 1 0 11.4 0"/>',
     edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>',
     sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
@@ -1644,6 +1646,7 @@
     toast(showOpt(b.dataset.show) ? 'Voltou a aparecer' : 'Escondido. Para mostrar de novo, volte aqui');
   });
   function renderSettings() {
+    renderAcct();
     renderShowOpts();
     renderBackup();
     renderLook();
@@ -3223,18 +3226,26 @@
     const list = $('#space-list');
     list.innerHTML = spaces.list.map(s => {
       const d = s.id === spaces.active ? db : load(s.id);
-      const on = s.id === spaces.active;
+      const on = s.id === spaces.active, shut = !on && !isOpen(s);
       return `<div class="space-item ${on ? 'on' : ''}" data-id="${s.id}">
         <button class="space-main" data-act="open"><span class="space-av" style="background:${s.color}">${esc(s.name.trim()[0]?.toUpperCase() || '?')}</span>
-          <span class="grow"><b>${esc(s.name)}</b><small>${d.txs.length} lançamento${d.txs.length === 1 ? '' : 's'} · ${d.banks.length} conta${d.banks.length === 1 ? '' : 's'}${on ? ' · aberto agora' : ''}</small></span>
+          <span class="grow"><b>${esc(s.name)}</b><small>${shut ? `🔒 protegido com senha · ${esc(s.login.user)}` : `${d.txs.length} lançamento${d.txs.length === 1 ? '' : 's'} · ${d.banks.length} conta${d.banks.length === 1 ? '' : 's'}${locked(s) ? ' · 🔒' : ''}${on ? ' · aberto agora' : ''}`}</small></span>
           ${on ? `<span class="space-check">${svg('ok')}</span>` : `<svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>`}</button>
-        <div class="space-tools"><button data-act="rename">Renomear</button>${on ? '' : '<button data-act="delete" class="danger">Excluir</button>'}</div>
+        ${shut ? '' : `<div class="space-tools"><button data-act="rename">Renomear</button>${on ? '' : '<button data-act="delete" class="danger">Excluir</button>'}</div>`}
       </div>`;
     }).join('');
     list.querySelectorAll('.space-item').forEach(el => {
       const id = el.dataset.id, s = spaces.list.find(x => x.id === id);
       el.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', async () => {
-        if (b.dataset.act === 'open') { if (id !== spaces.active) switchSpace(id); else closeSpaces(); }
+        if (b.dataset.act === 'open') {
+          if (id === spaces.active) { closeSpaces(); return; }
+          if (!isOpen(s)) {
+            const pw = await askPw(`Senha de “${s.name}”`, `Esse painel é a conta “${s.login.user}”. Digite a senha para abrir.`, 'Entrar'); if (pw == null) return;
+            if (!(await checkPw(s, pw))) { toast('Senha incorreta'); return; }
+            markOpen(id);
+          }
+          switchSpace(id);
+        }
         if (b.dataset.act === 'rename') {
           const n = await askText({ title: 'Renomear painel', ok: 'Salvar', input: { value: s.name, placeholder: 'Nome do painel' } }); if (!n) return;
           s.name = n.trim().slice(0, 40); saveSpaces(); renderTop(); openSpaces();
@@ -3276,6 +3287,173 @@
     saveSpaces(); switchSpace(id);
   });
 
+
+  /* =================== contas com login e senha (ficam só neste celular) =================== */
+  // Cada conta é um painel com usuário e senha. A senha nunca é guardada: só um resumo (PBKDF2) dela.
+  const AUTH_KEY = STORE_KEY + ':auth', WELCOME_KEY = STORE_KEY + ':welcome';
+  const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+  const unhex = h => new Uint8Array((h.match(/../g) || []).map(x => parseInt(x, 16)));
+  async function pwHash(pw, salt) {
+    if (window.crypto?.subtle) {
+      const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
+      return 'p:' + hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: unhex(salt), iterations: 120000, hash: 'SHA-256' }, k, 256));
+    }
+    let h = 2166136261 >>> 0; const t = salt + '|' + pw; // reserva para navegadores sem criptografia
+    for (let r = 0; r < 20000; r++) for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i) ^ r, 16777619) >>> 0;
+    return 'f:' + h.toString(16);
+  }
+  const newSalt = () => { const a = new Uint8Array(16); (window.crypto || {}).getRandomValues ? crypto.getRandomValues(a) : a.forEach((_, i) => { a[i] = Math.random() * 256; }); return hex(a); };
+  const normUser = u => String(u || '').trim().toLowerCase().replace(/\s+/g, '');
+  const locked = sp => !!sp?.login;
+  const hasLogins = () => spaces.list.some(locked);
+  const unlockedIds = () => { try { return JSON.parse(sessionStorage.getItem(AUTH_KEY)) || []; } catch (e) { return []; } };
+  const setUnlocked = ids => { try { sessionStorage.setItem(AUTH_KEY, JSON.stringify(ids)); } catch (e) { /* */ } };
+  const isOpen = sp => !locked(sp) || unlockedIds().includes(sp.id);
+  const markOpen = id => { const u = unlockedIds(); if (!u.includes(id)) u.push(id); setUnlocked(u); };
+  async function makeLogin(user, pw) { const salt = newSalt(); return { user: normUser(user), salt, hash: await pwHash(pw, salt) }; }
+  const checkPw = async (sp, pw) => !!sp?.login && (await pwHash(pw, sp.login.salt)) === sp.login.hash;
+  const userTaken = (u, except) => spaces.list.some(x => x.login && x.login.user === normUser(u) && x.id !== except);
+  function pwProblem(user, pw, pw2, except) {
+    if (normUser(user).length < 3) return 'O usuário precisa ter pelo menos 3 letras';
+    if (userTaken(user, except)) return 'Já existe uma conta com esse usuário neste celular';
+    if (String(pw).length < 4) return 'A senha precisa ter pelo menos 4 caracteres';
+    if (pw !== pw2) return 'As duas senhas não são iguais';
+    return '';
+  }
+  // abre um painel sem passar pela troca normal (usado pela tela de entrada)
+  function enterSpace(id, view = 'panorama') {
+    if (id !== spaces.active) { try { localStorage.setItem(spaceKey(spaces.active), JSON.stringify(db)); } catch (e) { /* */ } spaces.active = id; saveSpaces(); db = load(); dataVer++; ui.bank = ''; ui.monthPick = null; slots = null; review = []; }
+    applyTheme(); hideAuth(); go(view);
+  }
+  function freeSpace() {
+    let sp = spaces.list.find(x => !locked(x));
+    if (!sp) { sp = { id: uid(), name: 'Sem conta', color: SPACE_COLORS[spaces.list.length % SPACE_COLORS.length] }; spaces.list.push(sp); try { localStorage.setItem(spaceKey(sp.id), JSON.stringify(emptyDb())); } catch (e) { /* */ } saveSpaces(); }
+    return sp;
+  }
+  const welcomeSeen = () => { try { return localStorage.getItem(WELCOME_KEY) === '1'; } catch (e) { return true; } };
+  const seeWelcome = () => { try { localStorage.setItem(WELCOME_KEY, '1'); } catch (e) { /* */ } };
+  const freshInstall = () => !hasLogins() && !welcomeSeen() && spaces.list.every(x => { const d = x.id === spaces.active ? db : load(x.id); return !d.txs.length && !d.banks.length && !(d.incomes || []).length; });
+  const authOn = () => !$('#auth').classList.contains('hidden');
+  function authMode(m) {
+    $('#auth-login').classList.toggle('hidden', m !== 'login');
+    $('#auth-new').classList.toggle('hidden', m !== 'new');
+    $('#auth-create').classList.toggle('hidden', m === 'new');
+    $('#auth-sub').textContent = m === 'new' ? 'Crie sua conta: usuário e senha ficam só neste celular' : hasLogins() ? 'Entre na sua conta' : 'Bem-vindo! Como você quer começar?';
+    $('#auth-back').classList.toggle('hidden', !(m === 'new' && hasLogins()));
+    $('#auth-skip').classList.toggle('hidden', hasLogins());
+    if (m === 'new') { $('#an-name').value = ''; $('#an-user').value = ''; $('#an-pw').value = ''; $('#an-pw2').value = ''; }
+  }
+  function showAuth(mode) {
+    closeSpaces?.();
+    authMode(mode || (hasLogins() ? 'login' : 'start'));
+    $('#al-pw').value = ''; $('#al-msg').textContent = '';
+    const cur = currentSpace(); if (locked(cur) && !$('#al-user').value) $('#al-user').value = cur.login.user;
+    $('#auth').classList.remove('hidden'); document.documentElement.classList.add('auth-open');
+  }
+  function hideAuth() { $('#auth').classList.add('hidden'); document.documentElement.classList.remove('auth-open'); $('#al-pw').value = ''; }
+  const needAuth = () => locked(currentSpace()) && !isOpen(currentSpace());
+  $('#auth-login').addEventListener('submit', async e => {
+    e.preventDefault();
+    const u = normUser($('#al-user').value), pw = $('#al-pw').value, sp = spaces.list.find(x => x.login?.user === u);
+    if (!u || !pw) { $('#al-msg').textContent = 'Digite o usuário e a senha'; return; }
+    if (!sp || !(await checkPw(sp, pw))) { $('#al-msg').textContent = 'Usuário ou senha incorretos'; $('#al-pw').value = ''; $('#al-pw').focus(); return; }
+    setUnlocked([sp.id]); seeWelcome(); enterSpace(sp.id); toast(`Olá! Conta “${sp.name}” aberta`);
+  });
+  $('#auth-new').addEventListener('submit', async e => {
+    e.preventDefault();
+    const name = $('#an-name').value.trim() || $('#an-user').value.trim(), user = $('#an-user').value, pw = $('#an-pw').value;
+    const bad = pwProblem(user, pw, $('#an-pw2').value); if (bad) { toast(bad); return; }
+    // primeira conta num celular sem nada: usa o painel vazio que já existe
+    const cur = currentSpace(), reuse = !hasLogins() && !locked(cur) && !db.txs.length && !db.banks.length && !(db.incomes || []).length;
+    const sp = reuse ? cur : { id: uid(), color: SPACE_COLORS[spaces.list.length % SPACE_COLORS.length] };
+    sp.name = name.slice(0, 40); sp.login = await makeLogin(user, pw);
+    if (!reuse) { spaces.list.push(sp); try { localStorage.setItem(spaceKey(sp.id), JSON.stringify(emptyDb())); } catch (err) { /* */ } }
+    saveSpaces(); setUnlocked([sp.id]); seeWelcome(); enterSpace(sp.id); save();
+    toast(`Conta criada. Entre com “${sp.login.user}” e sua senha`);
+  });
+  $('#auth-create').addEventListener('click', () => authMode('new'));
+  $('#auth-back').addEventListener('click', () => authMode('login'));
+  $('#auth-skip').addEventListener('click', () => { seeWelcome(); enterSpace(freeSpace().id); });
+  $('#auth-fatura').addEventListener('click', () => { seeWelcome(); enterSpace(freeSpace().id, 'importar'); toast('Escolha o banco e o arquivo da fatura'); });
+  $('#auth-restore').addEventListener('change', async e => {
+    const f = e.target.files[0]; if (!f) return; e.target.value = '';
+    const d = parseBackup(await f.text().catch(() => ''));
+    if (!d) { toast('Esse arquivo não é um backup do app'); return; }
+    seeWelcome();
+    if (!hasLogins()) { hideAuth(); return restoreBackup(d); }
+    await restoreBackup(d, { forceMerge: true }); // com contas no celular, o backup só acrescenta: nunca apaga uma conta
+    if (needAuth()) showAuth('login'); else hideAuth();
+  });
+  $('#auth-forgot').addEventListener('click', async () => {
+    const u = normUser($('#al-user').value), sp = spaces.list.find(x => x.login?.user === u);
+    const ch = await new Promise(res => openPicker('Esqueci a senha', (body, done) => {
+      body.innerHTML = `<p class="restore-q">A senha fica só neste celular e não dá para recuperá-la. Você pode:</p>
+        <label class="restore-opt"><input type="file" class="hidden" id="forgot-file"><b>Abrir um arquivo de backup</b><small>Os dados do backup entram como um painel novo, sem senha. Depois você cria um login novo para ele em Mais.</small></label>
+        ${sp ? `<button type="button" class="restore-opt danger" data-m="del"><b>Apagar a conta “${esc(sp.name)}”</b><small>Apaga deste celular os dados dessa conta. Não dá para desfazer.</small></button>` : `<p class="restore-q">Para apagar uma conta, digite o usuário dela antes de tocar em “Esqueci a senha”.</p>`}`;
+      body.querySelector('#forgot-file').addEventListener('change', ev => { const f = ev.target.files[0]; if (f) done(f); });
+      body.onclick = ev => { const b = ev.target.closest('[data-m]'); if (b) done(b.dataset.m); };
+    }).then(res));
+    if (ch instanceof File) {
+      const d = parseBackup(await ch.text().catch(() => ''));
+      if (!d) { toast('Esse arquivo não é um backup do app'); return; }
+      const before = new Set(spaces.list.map(x => x.id));
+      await restoreBackup(d, { forceMerge: true, asNew: true });
+      const nw = spaces.list.find(x => !before.has(x.id));
+      if (nw) { seeWelcome(); enterSpace(nw.id); }
+      return;
+    }
+    if (ch === 'del' && sp) {
+      if (!(await ask({ title: `Apagar a conta “${sp.name}”?`, text: 'Todos os lançamentos, contas, rendas e investimentos dela serão apagados deste celular. Os arquivos de backup já salvos continuam onde estão.', ok: 'Apagar conta', danger: true }))) return;
+      try { localStorage.removeItem(spaceKey(sp.id)); prefKeys(sp.id).forEach(k => localStorage.removeItem(k)); localStorage.removeItem(themeKey(sp.id)); } catch (e) { /* */ }
+      spaces.list = spaces.list.filter(x => x.id !== sp.id);
+      if (!spaces.list.length) spaces.list.push({ id: 'main', name: 'Meu painel', color: SPACE_COLORS[0] });
+      if (spaces.active === sp.id) { spaces.active = (spaces.list.find(x => !locked(x)) || spaces.list[0]).id; db = load(); dataVer++; }
+      saveSpaces(); stashNow?.(); $('#al-user').value = ''; toast('Conta apagada');
+      showAuth(hasLogins() ? 'login' : 'start');
+    }
+  });
+  $$('#auth .pw-eye').forEach(b => b.addEventListener('click', () => { const i = b.previousElementSibling; i.type = i.type === 'password' ? 'text' : 'password'; b.classList.toggle('on', i.type === 'text'); }));
+  // ao voltar para o app depois de 5 minutos fora, pede a senha de novo
+  let hiddenAt = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    if (hiddenAt && Date.now() - hiddenAt > 5 * 60000 && locked(currentSpace())) { setUnlocked([]); showAuth('login'); }
+    hiddenAt = 0;
+  });
+  // cartão “Conta e senha” em Mais
+  function renderAcct() {
+    const sp = currentSpace(), el = $('#acct-body'); if (!el) return;
+    el.innerHTML = locked(sp)
+      ? `<div class="acct-who"><span class="space-av" style="background:${sp.color}">${esc(sp.name.trim()[0]?.toUpperCase() || '?')}</span><span class="grow"><b>${esc(sp.name)}</b><small>Usuário: ${esc(sp.login.user)} · protegido com senha</small></span></div>
+        <div class="acct-acts"><button class="ghost small" data-acct="pw">Trocar senha</button><button class="ghost small" data-acct="off">Tirar a senha</button></div>
+        <button class="cta" data-acct="out">Sair da conta</button>`
+      : `<p class="acct-note">Este painel abre sem senha. Crie um usuário e uma senha para que só quem souber entre nele.</p>
+        <button class="cta" data-acct="new">Criar login e senha</button>`;
+    el.insertAdjacentHTML('beforeend', `<p class="restore-note">A senha fica só neste celular. O arquivo de backup leva os dados e a conta: guarde-o em lugar seguro.${hasLogins() ? ' Ao abrir o app, ele pede o usuário e a senha; depois de 5 minutos fora, pede de novo.' : ''}</p>`);
+    el.querySelectorAll('[data-acct]').forEach(b => b.addEventListener('click', () => acctAction(b.dataset.acct)));
+  }
+  const askPw = (title, text, ok = 'Continuar') => openDlg({ title, text, icon: 'lock', ok, input: { type: 'password', placeholder: 'Senha' } }).then(v => typeof v === 'string' ? v : null);
+  async function acctAction(a) {
+    const sp = currentSpace();
+    if (a === 'out') { save(); setUnlocked([]); showAuth('login'); return; }
+    if (a === 'new' || a === 'pw') {
+      if (a === 'pw') { const cur = await askPw('Senha atual', `Digite a senha atual de “${sp.login.user}”.`); if (cur == null) return; if (!(await checkPw(sp, cur))) { toast('Senha incorreta'); return; } }
+      const user = a === 'pw' ? sp.login.user : await askText({ title: 'Escolha um usuário', text: 'É com ele que você entra. Sem espaços, pelo menos 3 letras.', icon: 'user', ok: 'Próximo', input: { value: normUser(sp.name), placeholder: 'ex.: felipe' } });
+      if (!user) return;
+      if (a === 'new') { const bad = pwProblem(user, '1234', '1234', sp.id); if (bad) { toast(bad); return; } }
+      const pw = await askPw(a === 'pw' ? 'Nova senha' : 'Crie uma senha', 'Pelo menos 4 caracteres.', 'Próximo'); if (pw == null) return;
+      const pw2 = await askPw('Repita a senha', 'Digite a mesma senha de novo.', 'Salvar'); if (pw2 == null) return;
+      const bad = pwProblem(user, pw, pw2, sp.id); if (bad) { toast(bad); return; }
+      sp.login = await makeLogin(user, pw); saveSpaces(); markOpen(sp.id); seeWelcome(); save();
+      toast(a === 'pw' ? 'Senha trocada' : `Login criado: entre com “${sp.login.user}” e sua senha`); renderAcct(); return;
+    }
+    if (a === 'off') {
+      const cur = await askPw('Tirar a senha?', `Digite a senha de “${sp.login.user}”. Depois disso, este painel abre sem pedir senha.`, 'Tirar a senha'); if (cur == null) return;
+      if (!(await checkPw(sp, cur))) { toast('Senha incorreta'); return; }
+      delete sp.login; saveSpaces(); save(); toast('Este painel abre sem senha agora'); renderAcct();
+    }
+  }
+
   /* =================== backup =================== */
   var stashT = 0;
   function scheduleStash() { if (!window.Android?.stashBackup) return; clearTimeout(stashT); stashT = setTimeout(() => stashNow(), 4000); }
@@ -3302,7 +3480,7 @@
   function buildPayload() {
     return {
       app: 'financas-martins', version: 3, exportedAt: new Date().toISOString(), active: spaces.active,
-      spaces: spaces.list.map(s => ({ id: s.id, name: s.name, color: s.color, data: s.id === spaces.active ? db : load(s.id), theme: readTheme(s.id), wall: wallCache[s.id] || null,
+      spaces: spaces.list.map(s => ({ id: s.id, name: s.name, color: s.color, ...(s.login ? { login: s.login } : {}), data: s.id === spaces.active ? db : load(s.id), theme: readTheme(s.id), wall: wallCache[s.id] || null,
         prefs: Object.fromEntries(prefKeys(s.id).map(k => { try { return [k.slice(spaceKey(s.id).length), localStorage.getItem(k)]; } catch (e) { return [k, null]; } }).filter(([, v]) => v != null)) })),
       period: ui.period,
     };
@@ -3453,19 +3631,20 @@
       body.onclick = e => { const b = e.target.closest('[data-m]'); if (b) done(b.dataset.m); };
     });
   }
-  async function restoreBackup(d) {
+  async function restoreBackup(d, opt = {}) {
+    if (opt.asNew && Array.isArray(d.spaces)) d = { ...d, spaces: d.spaces.map(s => ({ ...s, id: uid(), name: `${s.name} (backup)`.slice(0, 40), login: undefined })) };
     if (Array.isArray(d.spaces) && d.spaces.length) {
       const whenM = d.exportedAt ? ` de ${fmtWhen(d.exportedAt)}` : '';
       const whatM = d.spaces.map(s => `${d.spaces.length > 1 ? `• ${s.name}: ` : ''}${dataSummary(s.data).join(', ') || 'vazio'}`).join('<br>');
-      const mode = hasData() || parcs().length || subs().length ? await chooseRestoreMode(`Backup${whenM}:<br>${whatM}`) : 'replace';
+      const mode = opt.forceMerge ? 'merge' : hasData() || parcs().length || subs().length ? await chooseRestoreMode(`Backup${whenM}:<br>${whatM}`) : 'replace';
       if (!mode) return;
       if (mode === 'merge') {
         save();
         const tot = {};
         for (const s of d.spaces) {
           let id = spaces.list.some(x => x.id === s.id) ? s.id : null;
-          if (!id && d.spaces.length === 1) id = spaces.active;
-          if (!id) { spaces.list.push({ id: s.id, name: s.name, color: s.color || SPACE_COLORS[0] }); id = s.id; }
+          if (!id && d.spaces.length === 1 && !opt.asNew && !opt.forceMerge) id = spaces.active;
+          if (!id) { spaces.list.push({ id: s.id, name: s.name, color: s.color || SPACE_COLORS[0], ...(s.login ? { login: s.login } : {}) }); id = s.id; }
           const cur = id === spaces.active ? db : load(id);
           const n = mergeData(cur, s.data || {});
           for (const [k, v] of Object.entries(n)) tot[k] = (tot[k] || 0) + v;
@@ -3480,7 +3659,8 @@
       const what = d.spaces.map(s => `${d.spaces.length > 1 ? `• ${s.name}: ` : ''}${dataSummary(s.data).join(', ') || 'vazio'}`).join('\n');
       if (!(await ask({ title: 'Restaurar este backup?', text: `Backup${when}${d.spaces.length > 1 ? ` com ${d.spaces.length} painéis` : ''}:\n${what}\n\nTudo o que está neste celular agora será substituído.`, ok: 'Restaurar', danger: true, icon: 'file' }))) return;
       for (const s of spaces.list) { try { localStorage.removeItem(spaceKey(s.id)); } catch (err) { /* */ } }
-      spaces = { active: d.spaces.some(s => s.id === d.active) ? d.active : d.spaces[0].id, list: d.spaces.map(s => ({ id: s.id, name: s.name, color: s.color || SPACE_COLORS[0] })) };
+      spaces = { active: d.spaces.some(s => s.id === d.active) ? d.active : d.spaces[0].id, list: d.spaces.map(s => ({ id: s.id, name: s.name, color: s.color || SPACE_COLORS[0], ...(s.login ? { login: s.login } : {}) })) };
+      setUnlocked(unlockedIds().filter(x => d.spaces.some(s => s.id === x)));
       for (const s of d.spaces) {
         try { localStorage.setItem(spaceKey(s.id), JSON.stringify(migrate(s.data || emptyDb()))); } catch (err) { /* */ }
         if (s.theme) writeTheme(s.id, s.theme); else { try { localStorage.removeItem(themeKey(s.id)); } catch (err) { /* */ } }
@@ -3497,6 +3677,7 @@
     bk.last = bk.last || new Date().toISOString(); saveBk();
     applyTheme();
     toast('Backup restaurado'); go('panorama');
+    if (needAuth()) showAuth('login');
   }
 
   /* =================== dados de exemplo =================== */
@@ -3547,6 +3728,8 @@
   /* =================== botão voltar (Android) =================== */
   window.appBack = () => {
     if (dlgDone) { dlgDone(null); return true; }
+    if (pickDone) { pickDone(null); return true; }
+    if (authOn()) { if (!$('#auth-new').classList.contains('hidden') && hasLogins()) { authMode('login'); return true; } return false; }
     if (!$('#bulk-sheet').classList.contains('hidden')) { closeBulk(); return true; }
     if (!$('#spaces-sheet').classList.contains('hidden')) { closeSpaces(); return true; }
     if (sel.on) { endSelect(); return true; }
@@ -4537,6 +4720,7 @@
   if (document.fonts?.ready) document.fonts.ready.then(() => { if (ui.view === 'panorama' && db.txs.length) renderDashboard(true); });
   applyTheme();
   go('panorama');
+  if (needAuth()) showAuth('login'); else if (freshInstall()) showAuth('start');
   loadWalls();
   setTimeout(() => runAutoBackup(false), 1200);
   // iPhone: aviso para instalar na Tela de Início (só no Safari, fora do app instalado)

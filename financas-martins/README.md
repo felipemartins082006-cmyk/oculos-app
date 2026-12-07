@@ -121,6 +121,11 @@ Diferenças em relação ao Android:
 - **Investimentos por aportes**: cada aplicação é a soma do que você declarou que investiu (valor e data, com "+ Investi"
   para somar mais). O rendimento sai da porcentagem: renda fixa pelo índice (CDI, Selic, IPCA+ ou prefixado) e renda
   variável por uma % ao ano, enquanto nenhum mês for lançado. O Patrimônio é montado com os aportes rendendo dia a dia.
+- **Login e senha (só neste celular)**: na primeira abertura o app oferece três caminhos: **criar uma conta** com
+  usuário e senha, **enviar uma fatura** ou **restaurar um backup** (ou entrar sem conta). Cada conta é um painel
+  com dados só dela; ao abrir o app (e depois de 5 minutos fora) ele pede usuário e senha. Em Mais → **Conta e senha**:
+  criar login para o painel aberto, trocar ou tirar a senha e sair. A senha não é guardada, só um resumo (PBKDF2).
+  O backup leva as contas junto. "Esqueci a senha" abre um backup como painel novo sem senha ou apaga a conta.
 - **Mês a mês e média automática**: em cada aplicação você lança o **montante** do mês e **quanto rendeu** (o mês
   passado já vem escolhido; na lista há o botão "+ Novembro: rendeu"). A **média automática** se forma sozinha com
   todos os meses lançados, em R$ por mês e em % sobre o montante, e passa a valer no lugar da taxa.

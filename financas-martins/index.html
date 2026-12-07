@@ -312,6 +312,11 @@
       <svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
     </button>
 
+    <div class="card" id="acct-card">
+      <div class="card-head"><div><h3>Conta e senha</h3><p>Entre com usuário e senha: cada conta vê só os seus dados</p></div></div>
+      <div id="acct-body"></div>
+    </div>
+
     <div class="card">
       <div class="card-head"><div><h3>Backup</h3><p>Tudo o que você registrou e importou, de todos os painéis, num arquivo só</p></div></div>
       <div class="bk-status" id="bk-status"></div>
@@ -648,6 +653,37 @@
     <input id="space-new-name" placeholder="Nome do novo painel (ex.: Namorada)" maxlength="40">
     <button class="cta" type="submit">Criar</button>
   </form>
+</div>
+
+<!-- Tela de entrada: login e senha, fatura ou backup -->
+<div class="auth hidden" id="auth">
+  <div class="auth-box">
+    <div class="auth-logo"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v1h1a1 1 0 0 1 1 1v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="16" cy="13" r="1.4"/></svg></div>
+    <h1 class="auth-title">Finanças Martins</h1>
+    <p class="auth-sub" id="auth-sub">Entre na sua conta</p>
+    <form id="auth-login" class="auth-form" autocomplete="off">
+      <label class="flbl">Usuário<input id="al-user" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="seu usuário"></label>
+      <label class="flbl">Senha<span class="pw-wrap"><input id="al-pw" type="password" placeholder="sua senha"><button type="button" class="pw-eye" aria-label="Mostrar senha"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span></label>
+      <p class="auth-msg" id="al-msg" role="alert"></p>
+      <button class="cta" type="submit">Entrar</button>
+      <button type="button" class="link" id="auth-forgot">Esqueci a senha</button>
+    </form>
+    <form id="auth-new" class="auth-form hidden" autocomplete="off">
+      <label class="flbl">Seu nome<input id="an-name" maxlength="40" placeholder="ex.: Felipe"></label>
+      <label class="flbl">Usuário<input id="an-user" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="30" placeholder="com ele você entra"></label>
+      <label class="flbl">Senha<span class="pw-wrap"><input id="an-pw" type="password" placeholder="pelo menos 4 caracteres"><button type="button" class="pw-eye" aria-label="Mostrar senha"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span></label>
+      <label class="flbl">Repita a senha<input id="an-pw2" type="password" placeholder="a mesma senha"></label>
+      <button class="cta" type="submit">Criar conta</button>
+      <button type="button" class="link" id="auth-back">Já tenho conta</button>
+    </form>
+    <button type="button" class="ghost" id="auth-create">Criar uma conta com login e senha</button>
+    <div class="auth-or"><span>ou comece sem conta</span></div>
+    <div class="auth-alt">
+      <button type="button" class="auth-opt" id="auth-fatura"><b>Enviar uma fatura</b><small>PDF, OFX, CSV ou Excel do banco</small></button>
+      <label class="auth-opt"><input type="file" id="auth-restore" hidden><b>Restaurar um backup</b><small>Arquivo salvo pelo app</small></label>
+    </div>
+    <button type="button" class="link" id="auth-skip">Entrar sem conta</button>
+  </div>
 </div>
 
 <!-- Compra parcelada -->
