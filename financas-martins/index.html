@@ -227,21 +227,15 @@
     <div id="tab-pat">
       <div class="pat-hero" id="pat-hero"></div>
       <div class="card">
-        <div class="card-head"><div><h3>Patrimônio dia a dia</h3><p>Proventos do mês ÷ dias do mês, somados todo dia</p></div></div>
+        <div class="card-head"><div><h3>Patrimônio dia a dia</h3><p>O que você investiu, rendendo pela porcentagem de cada aplicação</p></div></div>
         <div class="legend-inline"><span><i style="background:var(--lime)"></i>Até hoje</span><span><i style="background:rgba(255,255,255,.35)"></i>Projeção</span></div>
         <div class="chart-box tall"><canvas id="chart-pat"></canvas></div>
       </div>
       <div class="card">
-        <div class="card-head"><div><h3>Proventos mês a mês</h3><p>Conforme o patrimônio cresce, os proventos crescem junto</p></div></div>
+        <div class="card-head"><div><h3>Mês a mês</h3><p>Quanto você investiu, quanto rendeu e o patrimônio no fim</p></div></div>
         <div class="pat-table" id="pat-table"></div>
       </div>
-      <div class="card">
-        <div class="toggle-row" style="margin-top:0">
-          <div class="grow"><b>Incluir o rendimento da renda fixa</b><small>Desligado: entram só os proventos e dividendos da renda variável</small></div>
-          <button class="switch" id="pat-fixa" role="switch" aria-label="Incluir rendimento da renda fixa"><i></i></button>
-        </div>
-        <p class="theme-note">Aqui não entra o aporte do salário, só o que os investimentos pagam. Quando você atualiza o valor de uma aplicação, o patrimônio recomeça a contar a partir daquele dia com o novo valor.</p>
-      </div>
+      <p class="theme-note">Cada valor que você declara entra na data dele e passa a render. Os rendimentos ficam no patrimônio (não entra o que você não declarou).</p>
     </div>
 
     <!-- Aba Investimentos -->
@@ -251,8 +245,8 @@
     <div id="consol-inv"></div>
 
     <div class="card">
-      <div class="card-head"><div><h3>Renda dos investimentos mês a mês</h3><p>Proventos recebidos e rendimento estimado da renda fixa</p></div></div>
-      <div class="legend-inline"><span><i style="background:#38d9a9"></i>Renda fixa (estimado)</span><span><i style="background:var(--lime)"></i>Proventos</span></div>
+      <div class="card-head"><div><h3>Quanto você investiu mês a mês</h3><p>A soma do que você declarou em cada mês</p></div></div>
+      <div class="legend-inline"><span><i style="background:#38d9a9"></i>Renda fixa</span><span><i style="background:var(--lime)"></i>Renda variável</span></div>
       <div class="chart-box"><canvas id="chart-inv"></canvas></div>
     </div>
 
@@ -268,7 +262,7 @@
         <label class="flbl">Selic (% a.a.)<input id="rate-selic" inputmode="decimal"></label>
         <label class="flbl">IPCA (% a.a.)<input id="rate-ipca" inputmode="decimal"></label>
       </div>
-      <p class="theme-note">Valores brutos, antes do imposto de renda. Renda fixa: estimativa pela taxa. Renda variável: média do que você lançou.</p>
+      <p class="theme-note">Valores brutos, antes do imposto de renda. Renda fixa: pela taxa. Renda variável: pela % ao ano que você informou.</p>
     </div>
     </div>
   </section>
@@ -317,6 +311,11 @@
       <span class="grow"><b>Exportar tudo em um arquivo</b><small>Planilha Excel com uma aba para cada conta, cartão e vale, mais o resumo</small></span>
       <svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
     </button>
+
+    <div class="card" id="acct-card">
+      <div class="card-head"><div><h3>Conta e senha</h3><p>Entre com usuário e senha: cada conta vê só os seus dados</p></div></div>
+      <div id="acct-body"></div>
+    </div>
 
     <div class="card">
       <div class="card-head"><div><h3>Backup</h3><p>Tudo o que você registrou e importou, de todos os painéis, num arquivo só</p></div></div>
@@ -614,20 +613,26 @@
     <button type="button" class="icon-x" id="inv-close" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div class="seg" id="inv-kind"><button type="button" data-k="fixa">Renda fixa</button><button type="button" data-k="variavel">Renda variável</button></div>
   <label class="flbl">Nome<input id="inv-name" maxlength="40" placeholder="ex.: CDB Nubank, Tesouro IPCA+, FIIs, ITSA4"></label>
-  <label class="flbl">Quanto tem investido (R$)<input id="inv-amount" inputmode="decimal" placeholder="50.000,00"></label>
-  <div id="inv-fixa-box">
-    <span class="flbl-t">Rende pelo</span>
-    <div class="pick-row" id="inv-index"></div>
-    <label class="flbl" style="margin-top:10px"><span id="inv-rate-lbl">% do CDI</span><input id="inv-rate" inputmode="decimal"></label>
+  <div class="fs">
+    <span class="fs-lbl">Quanto você investiu</span>
+    <div class="prov-add"><input type="hidden" id="ap-date"><button type="button" class="field-btn" data-pick="date" data-for="ap-date" data-empty="Hoje" data-title="Quando investiu"></button><input id="ap-value" inputmode="decimal" placeholder="R$ 0,00" aria-label="Valor investido"><button type="button" class="ghost" id="ap-add">Somar</button></div>
+    <div class="ap-total" id="ap-total"></div>
+    <div class="prov-list" id="ap-list"></div>
   </div>
-  <div id="inv-var-box" class="hidden">
-    <div class="fs">
-      <span class="fs-lbl">Quanto rendeu em cada mês</span>
-      <div class="prov-add"><input type="hidden" id="prov-month"><button type="button" class="field-btn" data-pick="month" data-for="prov-month" data-empty="Mês"></button><input id="prov-value" inputmode="decimal" placeholder="R$ do mês" aria-label="Valor"><button type="button" class="ghost" id="prov-add">Lançar</button></div>
-      <div class="avg-box hidden" id="avg-box"></div>
-      <div class="prov-list" id="prov-list"></div>
+  <div class="fs">
+    <span class="fs-lbl">Mês a mês: montante e quanto rendeu</span>
+    <div class="mh-add"><input type="hidden" id="mh-month"><button type="button" class="field-btn" data-pick="month" data-for="mh-month" data-empty="Mês"></button>
+      <input id="mh-bal" inputmode="decimal" placeholder="Montante" aria-label="Montante no mês"><input id="mh-v" inputmode="decimal" placeholder="Rendeu" aria-label="Quanto rendeu"><button type="button" class="ghost" id="mh-add">Lançar</button></div>
+    <div class="avg-box hidden" id="mh-avg"></div>
+    <div class="prov-list" id="mh-list"></div>
+  </div>
+  <div id="inv-rate-box">
+    <p class="inv-rate-note" id="inv-rate-note"></p>
+    <div id="inv-fixa-box">
+      <span class="flbl-t">Rende pelo</span>
+      <div class="pick-row" id="inv-index"></div>
     </div>
-    <label class="flbl" id="inv-avg-lbl">Ainda sem meses lançados? Informe a média por mês<input id="inv-avg" inputmode="decimal" placeholder="ex.: 250,00"></label>
+    <label class="flbl"><span id="inv-rate-lbl">% do CDI</span><input id="inv-rate" inputmode="decimal"></label>
   </div>
   <p class="inc-preview" id="inv-preview"></p>
   <div class="sheet-actions">
@@ -648,6 +653,37 @@
     <input id="space-new-name" placeholder="Nome do novo painel (ex.: Namorada)" maxlength="40">
     <button class="cta" type="submit">Criar</button>
   </form>
+</div>
+
+<!-- Tela de entrada: login e senha, fatura ou backup -->
+<div class="auth hidden" id="auth">
+  <div class="auth-box">
+    <div class="auth-logo"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v1h1a1 1 0 0 1 1 1v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="16" cy="13" r="1.4"/></svg></div>
+    <h1 class="auth-title">Finanças Martins</h1>
+    <p class="auth-sub" id="auth-sub">Entre na sua conta</p>
+    <form id="auth-login" class="auth-form" autocomplete="off">
+      <label class="flbl">Usuário<input id="al-user" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="seu usuário"></label>
+      <label class="flbl">Senha<span class="pw-wrap"><input id="al-pw" type="password" placeholder="sua senha"><button type="button" class="pw-eye" aria-label="Mostrar senha"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span></label>
+      <p class="auth-msg" id="al-msg" role="alert"></p>
+      <button class="cta" type="submit">Entrar</button>
+      <button type="button" class="link" id="auth-forgot">Esqueci a senha</button>
+    </form>
+    <form id="auth-new" class="auth-form hidden" autocomplete="off">
+      <label class="flbl">Seu nome<input id="an-name" maxlength="40" placeholder="ex.: Felipe"></label>
+      <label class="flbl">Usuário<input id="an-user" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="30" placeholder="com ele você entra"></label>
+      <label class="flbl">Senha<span class="pw-wrap"><input id="an-pw" type="password" placeholder="pelo menos 4 caracteres"><button type="button" class="pw-eye" aria-label="Mostrar senha"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span></label>
+      <label class="flbl">Repita a senha<input id="an-pw2" type="password" placeholder="a mesma senha"></label>
+      <button class="cta" type="submit">Criar conta</button>
+      <button type="button" class="link" id="auth-back">Já tenho conta</button>
+    </form>
+    <button type="button" class="ghost" id="auth-create">Criar uma conta com login e senha</button>
+    <div class="auth-or"><span>ou comece sem conta</span></div>
+    <div class="auth-alt">
+      <button type="button" class="auth-opt" id="auth-fatura"><b>Enviar uma fatura</b><small>PDF, OFX, CSV ou Excel do banco</small></button>
+      <label class="auth-opt"><input type="file" id="auth-restore" hidden><b>Restaurar um backup</b><small>Arquivo salvo pelo app</small></label>
+    </div>
+    <button type="button" class="link" id="auth-skip">Entrar sem conta</button>
+  </div>
 </div>
 
 <!-- Compra parcelada -->
@@ -789,6 +825,7 @@
 
 <div class="toast hidden" id="toast" role="status"></div>
 
+<script src="vendor/qrcode.min.js"></script>
 <script src="parsers.js"></script>
 <script src="app.js"></script>
 </body>

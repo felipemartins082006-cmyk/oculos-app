@@ -1325,3 +1325,76 @@ details.more .when { justify-content: flex-start; }
 .pl-have span svg { width: 13px; height: 13px; opacity: .7; }
 .pl-have.edited { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .75) !important; }
 .pl-detail small { display: block; }
+
+/* investimentos: lista do que você investiu */
+.ap-total { display: flex; justify-content: space-between; align-items: baseline; background: var(--bg-3); border-radius: 12px; padding: 8px 12px; font-size: 13px; color: var(--text-2); }
+.ap-total b { font-size: 17px; color: var(--text); font-variant-numeric: tabular-nums; }
+.quick-prov small { font-weight: 600; color: var(--muted); }
+.pt-row.fut { opacity: .65; }
+
+/* investimentos: mês a mês */
+.mh-add { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, .9fr) auto; gap: 6px; }
+.mh-add input { min-height: 48px !important; font-size: 14.5px !important; padding: 8px 10px !important; }
+.mh-add .field-btn { font-size: 13px; padding: 8px; }
+.mh-add .ghost { width: auto; padding: 0 12px; }
+.prov-row span small, .prov-row b small { display: block; font-size: 11.5px; color: var(--muted); font-weight: 600; }
+.inv-rate-note { margin: 0 2px 6px; font-size: 12.5px; color: var(--muted); }
+#inv-rate-box.muted-box { opacity: .55; }
+.inv-quick { display: grid; grid-template-columns: auto 1fr; gap: 6px; }
+.inc-item .grow small + small { display: block; }
+
+/* tela de entrada: login e senha */
+.auth { position: fixed; inset: 0; z-index: 80; background: var(--bg); overflow-y: auto; display: flex; justify-content: center; padding: max(28px, env(safe-area-inset-top)) 18px max(24px, env(safe-area-inset-bottom)); }
+html.auth-open body { overflow: hidden; }
+.auth-box { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 14px; margin: auto 0; }
+.auth-logo { width: 64px; height: 64px; border-radius: 20px; display: grid; place-items: center; margin: 8px auto 0; background: linear-gradient(135deg, var(--accent, #5ee49a), #38d9a9); color: #08110c; }
+.auth-logo svg { width: 32px; height: 32px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.auth-title { margin: 0; text-align: center; font-size: 26px; font-weight: 800; letter-spacing: -.02em; }
+.auth-sub { margin: -6px 0 4px; text-align: center; color: var(--muted); font-size: 14.5px; }
+.auth-form { display: flex; flex-direction: column; gap: 12px; }
+.auth-form .link, #auth-skip { align-self: center; }
+.auth-msg { margin: -4px 2px 0; min-height: 0; color: #ff6b6b; font-size: 13.5px; font-weight: 600; }
+.auth-msg:empty { display: none; }
+.pw-wrap { position: relative; display: block; }
+.pw-wrap input { width: 100%; padding-right: 52px !important; }
+.pw-eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; border: 0; background: none; color: var(--muted); display: grid; place-items: center; border-radius: 12px; }
+.pw-eye.on { color: var(--text, #fff); }
+.pw-eye svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.auth-or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; margin-top: 4px; }
+.auth-or::before, .auth-or::after { content: ''; flex: 1; height: 1px; background: rgba(255,255,255,.1); }
+.auth-alt { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.auth-opt { display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 14px; border-radius: 18px; border: 1px solid rgba(255,255,255,.08); background: rgba(255,255,255,.04); color: inherit; font: inherit; cursor: pointer; }
+.auth-opt b { font-size: 14.5px; }
+.auth-opt small { color: var(--muted); font-size: 12px; }
+.acct-who { display: flex; align-items: center; gap: 12px; }
+.acct-who small { display: block; color: var(--muted); font-size: 12.5px; }
+.acct-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0 10px; }
+.acct-note { margin: 0 0 12px; color: var(--muted); font-size: 13.5px; }
+#acct-body .restore-note { margin-top: 10px; }
+
+/* janelas por cima da tela de entrada */
+html.auth-open .dlg-backdrop { z-index: 90; }
+html.auth-open #dlg { z-index: 91; }
+html.auth-open .pick-backdrop { z-index: 88; }
+html.auth-open .sheet.picker { z-index: 89; }
+html.auth-open #toast { z-index: 95; }
+/* etapas de segurança */
+.sec-steps { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.sec-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 12px; border-radius: 16px; border: 1px solid rgba(255,255,255,.07); background: rgba(255,255,255,.035); color: inherit; font: inherit; }
+.sec-row small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 1px; }
+.sec-row .switch { pointer-events: none; flex: none; }
+.sec-ic { width: 38px; height: 38px; flex: none; border-radius: 12px; display: grid; place-items: center; background: rgba(94,228,154,.12); color: #5ee49a; }
+.sec-ic svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.sec-mail { align-self: flex-start; font-size: 13px; }
+.otp-qr { align-self: center; width: 200px; height: 200px; padding: 8px; background: #fff; border-radius: 16px; }
+.otp-qr svg { width: 100%; height: 100%; display: block; }
+.otp-open { text-align: center; text-decoration: none; display: block; }
+.otp-key { text-align: center; }
+.otp-key small { display: block; color: var(--muted); font-size: 12px; }
+.otp-key b { font-family: ui-monospace, monospace; letter-spacing: .06em; font-size: 15px; word-break: break-all; }
+.otp-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.otp-row input { text-align: center; font-size: 20px; letter-spacing: .3em; }
+.otp-row .cta { width: auto; padding: 0 18px; }
+.otp-qr { margin: 4px auto; box-sizing: border-box; }
+.otp-open { display: flex !important; align-items: center; justify-content: center; min-height: 46px; padding: 0 14px; }
+.otp-key b { display: block; font-size: 13.5px; letter-spacing: .03em; }

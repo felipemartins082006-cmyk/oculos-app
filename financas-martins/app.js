@@ -27,6 +27,11 @@
     cash: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>',
     file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 18v-6M9 15l3 3 3-3"/>',
     ok: '<path d="M5 12.5l4.5 4.5L19 7"/>',
+    face: '<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M9 9.5v1M15 9.5v1M12 9.5v3.5h-1M9.5 15.5c1.4 1.2 3.6 1.2 5 0"/>',
+    shield: '<path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.3-7.5 9.5-4.3-1.2-7.5-4.9-7.5-9.5V6z"/><path d="M9 12l2.2 2.2L15.5 10"/>',
+    mail: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7l8.5 6 8.5-6"/>',
+    lock: '<rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
+    user: '<circle cx="12" cy="8" r="4"/><path d="M4 20.5c1.4-3.6 4.4-5.5 8-5.5s6.6 1.9 8 5.5"/>',
     power: '<path d="M12 3v8"/><path d="M6.3 7.3a8 8 0 1 0 11.4 0"/>',
     edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>',
     sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
@@ -1644,6 +1649,7 @@
     toast(showOpt(b.dataset.show) ? 'Voltou a aparecer' : 'Escondido. Para mostrar de novo, volte aqui');
   });
   function renderSettings() {
+    renderAcct();
     renderShowOpts();
     renderBackup();
     renderLook();
@@ -1750,10 +1756,12 @@
     X.utils.book_append_sheet(wb, sheetFrom(resumo, [26, 18, 20, 13, 16, 16, 16], [4, 5, 6], [], 2), 'Resumo');
     if (db.invest?.holdings?.length) {
       const rows = [['Aplicação', 'Tipo', 'Rende pelo', 'Taxa', 'Valor investido', 'Renda por mês (estimada)']];
-      for (const h of db.invest.holdings) rows.push([h.name, h.kind === 'fixa' ? 'Renda fixa' : 'Renda variável', h.kind === 'fixa' ? INDEXES[h.index]?.name || '' : 'Média de proventos', h.kind === 'fixa' ? `${String(h.rate).replace('.', ',')}${INDEXES[h.index]?.unit || ''}` : '', h.amount || 0, r2(holdingMonthly(h))]);
+      for (const h of invCfg().holdings) rows.push([h.name, h.kind === 'fixa' ? 'Renda fixa' : 'Renda variável', h.kind === 'fixa' ? INDEXES[h.index]?.name || '' : '% ao ano', h.kind === 'fixa' ? `${String(h.rate).replace('.', ',')}${INDEXES[h.index]?.unit || ''}` : `${String(h.rate).replace('.', ',')}% a.a.`, h.amount || 0, r2(holdingMonthly(h))]);
       const tt = invTotals(); rows.push([], ['Total', '', '', '', tt.amount, tt.monthly]);
-      const prov = db.invest.holdings.filter(h => h.kind === 'variavel').flatMap(h => (h.history || []).map(x => [h.name, x.m, x.v]));
-      if (prov.length) { rows.push([], ['Proventos lançados', 'Mês', 'Valor']); prov.sort((a, b) => a[1].localeCompare(b[1])).forEach(r => rows.push([r[0], r[1], r[2]])); }
+      const aps = invCfg().holdings.flatMap(h => (h.aportes || []).map(x => [h.name, toDate(x.d), x.v]));
+      if (aps.length) { rows.push([], ['O que você investiu', 'Data', 'Valor']); aps.sort((a, b) => a[1] - b[1]).forEach(r => rows.push(r)); }
+      const mm = invCfg().holdings.flatMap(h => monthsOf(h).map(x => [h.name, x.m, +x.v || 0, +x.bal || '']));
+      if (mm.length) { rows.push([], ['Mês a mês', 'Mês', 'Rendeu', 'Montante']); mm.sort((a, b) => a[1].localeCompare(b[1])).forEach(r => rows.push(r)); }
       X.utils.book_append_sheet(wb, sheetFrom(rows, [28, 16, 20, 14, 18, 22], [2, 4, 5]), 'Investimentos');
     }
 
@@ -2819,9 +2827,36 @@
     ipca: { name: 'IPCA +', lbl: 'IPCA + (% ao ano)', unit: '% + IPCA', def: 6 },
     pre: { name: 'Prefixado', lbl: 'Taxa (% ao ano)', unit: '% a.a.', def: 12 },
   };
-  const invCfg = () => (db.invest ||= { holdings: [], rates: { cdi: 14.9, selic: 15, ipca: 4.5 }, count: { on: false, pct: 100 }, addToWealth: false });
+  const invCfg = () => { const iv = (db.invest ||= { holdings: [], rates: { cdi: 14.9, selic: 15, ipca: 4.5 }, count: { on: false, pct: 100 }, addToWealth: false }); if (!iv.aportesV51) { iv.holdings.forEach(migrateHolding); iv.aportesV51 = true; } return iv; };
+  // cada aplicação = lista do que você investiu (aportes). O total é a soma; o rendimento sai da porcentagem.
+  const aportesOf = h => (h.aportes || []).slice().sort((a, b) => a.d.localeCompare(b.d));
+  const investedOf = h => r2((h.aportes || []).reduce((a, x) => a + (+x.v || 0), 0));
+  function migrateHolding(h) {
+    if (!h.aportes) h.aportes = (+h.amount > 0) ? [{ id: uid(), d: (h.since || todayStr()), v: r2(+h.amount) }] : [];
+    if (h.kind === 'variavel' && h.rate == null) {
+      // antes: média de proventos; agora: % ao ano equivalente sobre o valor investido
+      const hist = (h.history || []).filter(x => x.v > 0), avg = hist.length ? hist.reduce((a, x) => a + x.v, 0) / hist.length : (+h.avg || 0);
+      const amt = investedOf(h);
+      h.rate = amt > 0 && avg > 0 ? Math.round((Math.pow(1 + avg / amt, 12) - 1) * 1000) / 10 : 10;
+    }
+    h.amount = investedOf(h);
+    return h;
+  }
+  // mês a mês: montante no mês e quanto rendeu. A média se forma sozinha com os meses lançados.
+  const monthsOf = h => (h.history || []).filter(x => (+x.v || 0) > 0 || (+x.bal || 0) > 0).slice().sort((a, b) => a.m.localeCompare(b.m));
+  function rendStats(h) {
+    const ms = monthsOf(h).filter(x => (+x.v || 0) > 0);
+    if (!ms.length) return null;
+    const avg = ms.reduce((a, x) => a + +x.v, 0) / ms.length;
+    const withBal = ms.filter(x => +x.bal > 0);
+    const pct = withBal.length ? withBal.reduce((a, x) => a + x.v / x.bal, 0) / withBal.length : (+h.amount > 0 ? avg / +h.amount : 0);
+    return { avg: r2(avg), pct, n: ms.length, months: ms.map(x => x.m) };
+  }
+  const lastBal = h => { const ms = monthsOf(h).filter(x => +x.bal > 0); return ms[ms.length - 1] || null; };
   function holdingAnnual(h) {
+    const st = rendStats(h); if (st) return Math.pow(1 + st.pct, 12) - 1;
     const r = invCfg().rates, x = (+h.rate || 0) / 100;
+    if (h.kind === 'variavel') return x;
     if (h.index === 'cdi') return (+r.cdi / 100) * x;
     if (h.index === 'selic') return (+r.selic / 100) * x;
     if (h.index === 'ipca') return (1 + +r.ipca / 100) * (1 + x) - 1;
@@ -2837,7 +2872,7 @@
   }
   const monthShort = m => `${MES[+m.slice(5, 7) - 1]}/${m.slice(2, 4)}`;
   const pct1 = v => (v * 100).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%';
-  const holdingMonthly = h => h.kind === 'fixa' ? (+h.amount || 0) * (Math.pow(1 + holdingAnnual(h), 1 / 12) - 1) : provAvg(h);
+  const holdingMonthly = h => { const st = rendStats(h); return st ? st.avg : (+h.amount || 0) * (Math.pow(1 + holdingAnnual(h), 1 / 12) - 1); };
   function invTotals() {
     const hs = invCfg().holdings;
     const fixa = hs.filter(h => h.kind === 'fixa'), vari = hs.filter(h => h.kind === 'variavel');
@@ -2891,8 +2926,8 @@
     counted += cnt; total += tt.monthly;
     const reinv = r2(tt.monthly - cnt);
     const invTag = reinv > 0 ? ['re', cnt > 0 ? 'parte reinvestida' : 'reinvestido'] : ['on', 'no dia a dia'];
-    if (iv.holdings.some(h => h.kind === 'fixa')) lines.push(row('trend', '#38d9a9', 'Renda fixa', `rendimento estimado de ${fmt(tt.fixaAmt)}`, tt.fixaM, invTag));
-    if (iv.holdings.some(h => h.kind === 'variavel')) lines.push(row('wallet', '#d4fc79', 'Renda variável', `média de proventos de ${fmt(tt.varAmt)}`, tt.varM, invTag));
+    if (iv.holdings.some(h => h.kind === 'fixa')) lines.push(row('trend', '#38d9a9', 'Renda fixa', `média do que rendeu (ou estimativa) de ${fmt(tt.fixaAmt)}`, tt.fixaM, invTag));
+    if (iv.holdings.some(h => h.kind === 'variavel')) lines.push(row('wallet', '#d4fc79', 'Renda variável', `média do que rendeu (ou estimativa) de ${fmt(tt.varAmt)}`, tt.varM, invTag));
     const pctv = iv.count?.pct ?? 100;
     el.innerHTML = `<div class="card consol">
       <div class="card-head"><div><h3>Quanto você recebe por mês</h3><p>Dinheiro e vale ficam separados, cada coisa no seu lugar</p></div></div>
@@ -2942,50 +2977,59 @@
     renderConsol($('#consol-inv'));
     renderAporte(proj, tt);
     const item = h => {
-      const m = holdingMonthly(h);
-      const nh = (h.history || []).filter(x => x.v > 0).length;
-      const sub = h.kind === 'fixa' ? `${String(h.rate ?? '').replace('.', ',')}${INDEXES[h.index]?.unit || ''} · ${pct1(holdingAnnual(h))} ao ano` : (nh ? `média automática de ${nh} ${nh === 1 ? 'mês' : 'meses'}` : 'média informada por você');
-      const btn = `<button class="inc-item" data-inv="${h.id}"><span class="tile" style="background:${alpha(h.kind === 'fixa' ? '#38d9a9' : '#d4fc79', .14)};color:${h.kind === 'fixa' ? '#38d9a9' : '#d4fc79'}">${svg(h.kind === 'fixa' ? 'trend' : 'wallet')}</span>
-        <span class="grow"><b>${esc(h.name)}</b><small>${fmt(+h.amount || 0)} · ${sub}</small></span><span class="inv-m"><b>${fmt(m)}</b><small>por mês</small></span></button>`;
-      if (h.kind !== 'variavel') return btn;
-      const cur = (h.history || []).find(x => x.m === todayStr().slice(0, 7));
-      return `<div class="inv-row">${btn}<button class="quick-prov" data-qprov="${h.id}">${cur ? `${MES_LONGO[new Date().getMonth()].replace(/^./, c => c.toUpperCase())}: ${fmt(cur.v)} · somar mais` : `+ Lançar ${MES_LONGO[new Date().getMonth()]}`}</button></div>`;
+      const m = holdingMonthly(h), st = rendStats(h), lb = lastBal(h);
+      const sub = st ? `média de ${st.n} ${st.n === 1 ? 'mês' : 'meses'} · ${(st.pct * 100).toFixed(2).replace('.', ',')}% ao mês`
+        : h.kind === 'fixa' ? `${String(h.rate ?? '').replace('.', ',')}${INDEXES[h.index]?.unit || ''} · ${pct1(holdingAnnual(h))} ao ano (estimado)` : `${pct1(holdingAnnual(h))} ao ano (estimado)`;
+      const pm = addMonths(todayStr().slice(0, 7), -1), has = (h.history || []).some(x => x.m === pm && (+x.v > 0 || +x.bal > 0));
+      return `<div class="inv-row"><button class="inc-item" data-inv="${h.id}"><span class="tile" style="background:${alpha(h.kind === 'fixa' ? '#38d9a9' : '#d4fc79', .14)};color:${h.kind === 'fixa' ? '#38d9a9' : '#d4fc79'}">${svg(h.kind === 'fixa' ? 'trend' : 'wallet')}</span>
+        <span class="grow"><b>${esc(h.name)}</b><small>${fmt(+h.amount || 0)} investidos${lb ? ` · montante ${fmt(lb.bal)} (${monthShort(lb.m)})` : ''}</small><small>${sub}</small></span><span class="inv-m"><b>${fmt(m)}</b><small>${st ? 'média/mês' : 'por mês'}</small></span></button>
+        <div class="inv-quick"><button class="quick-prov" data-qap="${h.id}">+ Investi</button><button class="quick-prov" data-qmes="${h.id}">${has ? '✓' : '+'} ${cap(MES_LONGO[+pm.slice(5) - 1])}: rendeu${has ? ' · editar' : ''}</button></div></div>`;
     };
     const hs = iv.holdings;
-    $('#inv-fixa').innerHTML = hs.filter(h => h.kind === 'fixa').map(item).join('') || `<button class="inc-empty" data-addinv="fixa">CDB, Tesouro, LCI/LCA, poupança… O rendimento é calculado pela taxa (CDI, Selic, IPCA+ ou prefixado).</button>`;
-    $('#inv-variavel').innerHTML = hs.filter(h => h.kind === 'variavel').map(item).join('') || `<button class="inc-empty" data-addinv="variavel">Ações, FIIs, ETFs… Lance os proventos de cada mês e o app mostra a média e a evolução.</button>`;
+    $('#inv-fixa').innerHTML = hs.filter(h => h.kind === 'fixa').map(item).join('') || `<button class="inc-empty" data-addinv="fixa">CDB, Tesouro, LCI/LCA, poupança… Declare quanto investiu; o rendimento sai da taxa (CDI, Selic, IPCA+ ou prefixado).</button>`;
+    $('#inv-variavel').innerHTML = hs.filter(h => h.kind === 'variavel').map(item).join('') || `<button class="inc-empty" data-addinv="variavel">Ações, FIIs, ETFs… Declare quanto investiu e quanto rende ao ano (%).</button>`;
     $$('#view-invest [data-addinv]').forEach(b => { b.onclick = () => openInv(null, b.dataset.addinv); });
     $$('#view-invest [data-inv]').forEach(b => b.addEventListener('click', () => openInv(hs.find(h => h.id === b.dataset.inv))));
-    $$('#view-invest [data-qprov]').forEach(b => b.addEventListener('click', async () => {
-      const h = hs.find(x => x.id === b.dataset.qprov); if (!h) return;
-      const m = todayStr().slice(0, 7), mesNome = MES_LONGO[+m.slice(5) - 1];
-      const val = await askText({ title: `Quanto ${h.name} rendeu em ${mesNome}?`, text: 'Dividendos, rendimentos e JCP do mês. Se já lançou algo neste mês, o valor é somado.', icon: 'wallet', ok: 'Lançar', input: { placeholder: 'R$ 0,00' } });
+    $$('#view-invest [data-qmes]').forEach(b => b.addEventListener('click', async () => {
+      const h = hs.find(x => x.id === b.dataset.qmes); if (!h) return;
+      const pm = addMonths(todayStr().slice(0, 7), -1), nome = MES_LONGO[+pm.slice(5) - 1], ex = (h.history || []).find(x => x.m === pm);
+      const v = await openDlg({ title: `Quanto ${h.name} rendeu em ${nome}?`, text: 'Dividendos, juros, rendimento do mês. Entra na média automática.', icon: 'trend', ok: 'Próximo', input: { value: ex?.v ? (+ex.v).toFixed(2).replace('.', ',') : '', placeholder: 'R$ 0,00', mode: 'decimal' } });
+      if (typeof v !== 'string') return;
+      const rv = Parsers.parseAmount(v); if (!isFinite(rv) || rv < 0) { toast('Valor inválido'); return; }
+      const bv = await openDlg({ title: `Montante em ${nome}`, text: `Quanto tinha em ${h.name} no fim de ${nome} (o saldo que aparece na corretora/banco). Pode deixar vazio.`, icon: 'wallet', ok: 'Salvar', input: { value: ex?.bal ? (+ex.bal).toFixed(2).replace('.', ',') : '', placeholder: 'R$ 0,00', mode: 'decimal', allowEmpty: true } });
+      if (bv === null || bv === true) return;
+      const bal = String(bv).trim() ? Parsers.parseAmount(bv) : null;
+      setMonth(h, pm, rv, isFinite(bal) ? bal : null);
+      save(); render();
+      const st = rendStats(h); toast(`${cap(nome)}: rendeu ${fmt(rv)} · média agora ${fmt(st?.avg || 0)} (${st?.n || 0} ${st?.n === 1 ? 'mês' : 'meses'})`);
+    }));
+    $$('#view-invest [data-qap]').forEach(b => b.addEventListener('click', async () => {
+      const h = hs.find(x => x.id === b.dataset.qap); if (!h) return;
+      const val = await askText({ title: `Quanto você investiu em ${h.name}?`, text: 'Esse valor soma no total investido (com a data de hoje). Para outra data, abra a aplicação.', icon: 'trend', ok: 'Somar', input: { placeholder: 'R$ 0,00', mode: 'decimal' } });
       if (!val) return;
       const v = Parsers.parseAmount(val);
       if (!isFinite(v) || v <= 0) { toast('Valor inválido'); return; }
-      h.history ||= [];
-      const ex = h.history.find(x => x.m === m);
-      if (ex) ex.v = r2(ex.v + v); else h.history.push({ m, v: r2(v) });
+      (h.aportes ||= []).push({ id: uid(), d: todayStr(), v: r2(v) });
+      h.amount = investedOf(h);
       save(); render();
-      const n = h.history.filter(x => x.v > 0).length;
-      toast(`${fmt(v)} lançado · média agora ${fmt(provAvg(h))} (${n} ${n === 1 ? 'mês' : 'meses'})`);
+      toast(`${fmt(v)} investido em ${h.name} · total ${fmt(h.amount)}`);
     }));
     $('#rate-cdi').value = String(iv.rates.cdi).replace('.', ',');
     $('#rate-selic').value = String(iv.rates.selic).replace('.', ',');
     $('#rate-ipca').value = String(iv.rates.ipca).replace('.', ',');
-    // gráfico: renda fixa estimada + proventos lançados, últimos 12 meses
+    // gráfico: quanto você investiu em cada mês (renda fixa e variável), últimos 12 meses
     const months = []; const now = new Date();
     for (let i = 11; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); months.push(`${d.getFullYear()}-${pad(d.getMonth() + 1)}`); }
-    const prov = {}; hs.filter(h => h.kind === 'variavel').forEach(h => (h.history || []).forEach(x => { prov[x.m] = (prov[x.m] || 0) + x.v; }));
+    const byM = kind => months.map(k => r2(hs.filter(h => h.kind === kind).reduce((a, h) => a + (h.aportes || []).filter(x => x.d.slice(0, 7) === k).reduce((b, x) => b + x.v, 0), 0)));
     const A1 = themeAccent();
     setChart('inv', $('#chart-inv'), {
       type: 'bar',
       data: { labels: months.map(monthLabel), datasets: [
-        { label: 'Renda fixa (estimado)', data: months.map(() => tt.fixaM), backgroundColor: 'rgba(56,217,169,0.75)', borderRadius: 4, borderSkipped: false, maxBarThickness: 22 },
-        { label: 'Proventos', data: months.map(k => r2(prov[k] || 0)), backgroundColor: A1, borderRadius: 4, borderSkipped: false, maxBarThickness: 22 },
+        { label: 'Renda fixa', data: byM('fixa'), backgroundColor: 'rgba(56,217,169,0.75)', borderRadius: 4, borderSkipped: false, maxBarThickness: 22 },
+        { label: 'Renda variável', data: byM('variavel'), backgroundColor: A1, borderRadius: 4, borderSkipped: false, maxBarThickness: 22 },
       ] },
       options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
-        plugins: { legend: { display: false }, tooltip: { ...tooltip, callbacks: { title: it => { const k = months[it[0].dataIndex]; return `${MES_LONGO[+k.slice(5) - 1]} de ${k.slice(0, 4)}`; }, label: c => `${c.dataset.label}: ${fmt(c.parsed.y)}`, footer: it => `Total: ${fmt(it.reduce((a, c) => a + c.parsed.y, 0))}` } } },
+        plugins: { legend: { display: false }, tooltip: { ...tooltip, callbacks: { title: it => { const k = months[it[0].dataIndex]; return `${MES_LONGO[+k.slice(5) - 1]} de ${k.slice(0, 4)}`; }, label: c => `${c.dataset.label}: ${fmt(c.parsed.y)}`, footer: it => `Investido no mês: ${fmt(it.reduce((a, c) => a + c.parsed.y, 0))}` } } },
         scales: { x: { ...axes().x, stacked: true }, y: { ...axes().y, stacked: true } } },
     });
   }
@@ -3023,43 +3067,39 @@
   // abas dentro de Investimentos
   let invTab = 'pat';
   $('#inv-tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; invTab = b.dataset.tab; renderInvest(); window.scrollTo({ top: 0 }); });
-  $('#pat-fixa').addEventListener('click', () => { const iv = invCfg(); iv.patFixa = !iv.patFixa; save(); renderInvest(); toast(iv.patFixa ? 'Rendimento da renda fixa incluído' : 'Só proventos e dividendos'); });
+
 
   /* ---------- Patrimônio: cresce todo dia com os proventos ----------
      Proventos do mês ÷ dias do mês, somados ao patrimônio a cada dia.
      No mês seguinte os proventos acompanham o patrimônio (500 → 510 → …). Aporte do salário não entra. */
+  // patrimônio dia a dia: cada aporte entra na data dele e rende pela porcentagem da aplicação
   function patrimonyCalc(monthsAhead = 12) {
-    const iv = invCfg(), hs = iv.holdings;
-    const base = r2(hs.reduce((a, h) => a + (+h.amount || 0), 0));
-    const P0 = r2(hs.filter(h => h.kind === 'variavel').reduce((a, h) => a + provAvg(h), 0) + (iv.patFixa ? hs.filter(h => h.kind === 'fixa').reduce((a, h) => a + holdingMonthly(h), 0) : 0));
-    const today = todayStr();
-    if (!iv.patStart || iv.patStart > today) { iv.patStart = today; save(); }
-    const start = iv.patStart;
-    const endD = new Date(+today.slice(0, 4), +today.slice(5, 7) - 1 + monthsAhead + 1, 0);
-    const end = ds(endD);
-    let pat = base, month = null, monthP = P0;
-    const days = [], months = [];
+    const hs = invCfg().holdings, today = todayStr();
+    const all = hs.flatMap(h => (h.aportes || []).map(x => ({ ...x, h })));
+    const start = all.length ? all.reduce((a, x) => x.d < a ? x.d : a, today) : today;
+    const end = ds(new Date(+today.slice(0, 4), +today.slice(5, 7) - 1 + monthsAhead + 1, 0));
+    const bal = new Map(hs.map(h => [h.id, 0])), dRate = new Map(hs.map(h => [h.id, Math.pow(1 + holdingAnnual(h), 1 / 365) - 1]));
+    const byDay = {}; for (const x of all) (byDay[x.d] ||= []).push(x);
+    const days = [], months = []; let month = null, invested = 0;
     for (let d = start; d <= end; d = addDays(d, 1)) {
       const k = d.slice(0, 7);
-      if (k !== month) {
-        if (month) months[months.length - 1].end = r2(pat);
-        // no começo de cada mês, os proventos acompanham o tamanho do patrimônio
-        monthP = month && base > 0 ? r2(P0 * pat / base) : P0;
-        month = k; months.push({ k, prov: monthP, perDay: r2(monthP / dimOf(d)), dim: dimOf(d), startPat: r2(pat) });
-      }
-      const daily = monthP / dimOf(d);
-      pat += daily;
-      days.push({ d, pat: r2(pat), daily: r2(daily), future: d > today });
+      if (k !== month) { month = k; months.push({ k, aportes: 0, rend: 0, startPat: r2([...bal.values()].reduce((a, v) => a + v, 0)) }); }
+      const M = months[months.length - 1];
+      let rend = 0;
+      for (const h of hs) { const b = bal.get(h.id), g = b * dRate.get(h.id); rend += g; bal.set(h.id, b + g); }
+      for (const x of byDay[d] || []) { bal.set(x.h.id, bal.get(x.h.id) + x.v); invested += x.v; M.aportes += x.v; }
+      M.rend += rend;
+      const pat = [...bal.values()].reduce((a, v) => a + v, 0);
+      days.push({ d, pat: r2(pat), daily: r2(rend), invested: r2(invested), future: d > today });
     }
-    if (months.length) months[months.length - 1].end = r2(pat);
-    const todayRow = days.find(x => x.d === today) || { pat: base, daily: 0 };
-    return { base, P0, start, days, months, today: todayRow, gained: r2(todayRow.pat - base) };
+    months.forEach((m, i) => { m.aportes = r2(m.aportes); m.rend = r2(m.rend); m.end = r2(months[i + 1] ? months[i + 1].startPat : days[days.length - 1].pat); });
+    const todayRow = days.find(x => x.d === today) || { pat: 0, daily: 0, invested: 0 };
+    return { start, days, months, today: todayRow, invested: todayRow.invested, gained: r2(todayRow.pat - todayRow.invested) };
   }
   function renderPatrimony() {
     const iv = invCfg();
-    $('#pat-fixa').classList.toggle('on', !!iv.patFixa);
     if (!iv.holdings.length) {
-      $('#pat-hero').innerHTML = `<span class="hero-label">Patrimônio em investimentos</span><div class="inc-big">${fmt(0)}</div><p class="pat-empty">Cadastre suas aplicações na aba <b>Investimentos</b>. Na renda variável, lance os proventos de cada mês: eles fazem o patrimônio crescer todo dia aqui.</p>`;
+      $('#pat-hero').innerHTML = `<span class="hero-label">Patrimônio em investimentos</span><div class="inc-big">${fmt(0)}</div><p class="pat-empty">Cadastre suas aplicações na aba <b>Investimentos</b> e vá declarando quanto investiu: o patrimônio cresce aqui com o rendimento de cada aporte.</p>`;
       $('#pat-table').innerHTML = ''; setChart('pat', $('#chart-pat'), { type: 'line', data: { labels: [], datasets: [] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } } });
       return;
     }
@@ -3069,16 +3109,15 @@
     $('#pat-hero').innerHTML = `
       <div class="hero-head"><span class="hero-label">Patrimônio em investimentos</span><span class="chip-delta">+${fmt(pc.today.daily)} hoje</span></div>
       <div class="inc-big">${fmt(pc.today.pat)}</div>
-      <p class="pat-sub">Começou em ${fmt(pc.base)} no dia ${shortDate(pc.start)} · já cresceu ${fmt(pc.gained)} com ${iv.patFixa ? 'proventos e renda fixa' : 'proventos'}</p>
+      <p class="pat-sub">Você investiu ${fmt(pc.invested)} desde ${shortDate(pc.start)} · já rendeu ${fmt(pc.gained)}</p>
       <div class="hero-row">
-        <div><small>Proventos do mês</small><b>${fmt(cur?.prov || 0)}</b></div>
-        <div><small>Por dia</small><b>${fmt(cur?.perDay || 0)}</b></div>
-        <div><small>Mês que vem</small><b>${fmt(next?.prov || 0)}</b></div>
+        <div><small>Investido no mês</small><b>${fmt(cur?.aportes || 0)}</b></div>
+        <div><small>Rendeu no mês</small><b>${fmt(cur?.rend || 0)}</b></div>
+        <div><small>Mês que vem rende</small><b>${fmt(next?.rend || 0)}</b></div>
       </div>`;
-    // tabela: próximos meses
-    const rows = pc.months.filter(m => m.k >= todayStr().slice(0, 7)).slice(0, 13);
-    $('#pat-table').innerHTML = `<div class="pt-row pt-head"><span>Mês</span><span>Proventos</span><span>Por dia</span><span>Patrimônio no fim</span></div>` +
-      rows.map((m, i) => `<div class="pt-row ${i === 0 ? 'now' : ''}"><span>${i === 0 ? 'Este mês' : `${MES[+m.k.slice(5) - 1]}/${m.k.slice(2, 4)}`}</span><span>${fmt(m.prov)}</span><span>${fmt(m.perDay)} <small>÷${m.dim}</small></span><b>${fmt(m.end)}</b></div>`).join('');
+    const rows = pc.months.filter(m => m.k >= addMonths(todayStr().slice(0, 7), -5)).slice(0, 18);
+    $('#pat-table').innerHTML = `<div class="pt-row pt-head"><span>Mês</span><span>Investiu</span><span>Rendeu</span><span>Patrimônio no fim</span></div>` +
+      rows.map(m => { const now = m.k === todayStr().slice(0, 7); return `<div class="pt-row ${now ? 'now' : ''} ${m.k > todayStr().slice(0, 7) ? 'fut' : ''}"><span>${now ? 'Este mês' : `${MES[+m.k.slice(5) - 1]}/${m.k.slice(2, 4)}`}</span><span>${m.aportes ? fmt(m.aportes) : '—'}</span><span>${fmt(m.rend)}</span><b>${fmt(m.end)}</b></div>`; }).join('');
     // gráfico: até hoje (cheio) + projeção (tracejado)
     const t0 = addDays(todayStr(), -60), t1 = addDays(todayStr(), 90);
     const D = pc.days.filter(x => x.d >= t0 && x.d <= t1), A1 = themeAccent();
@@ -3096,51 +3135,60 @@
     });
   }
 
-  const invEd = { editing: null, kind: 'fixa', index: 'cdi', history: [] };
+  // grava o mês (substitui o que havia no mesmo mês)
+  function setMonth(h, m, v, bal) {
+    h.history ||= [];
+    const ex = h.history.find(x => x.m === m), e = { m, v: r2(+v || 0), ...(bal != null && bal > 0 ? { bal: r2(bal) } : {}) };
+    if (ex) { ex.v = e.v; if (e.bal != null) ex.bal = e.bal; else delete ex.bal; } else h.history.push(e);
+  }
+  const invEd = { editing: null, kind: 'fixa', index: 'cdi', aportes: [], history: [] };
   function openInv(h, kind) {
     invEd.editing = h || null;
     invEd.kind = h?.kind || kind || 'fixa';
     invEd.index = h?.index || 'cdi';
+    invEd.aportes = (h?.aportes || []).map(x => ({ ...x }));
     invEd.history = (h?.history || []).map(x => ({ ...x }));
+    $('#mh-month').value = addMonths(todayStr().slice(0, 7), -1); $('#mh-v').value = ''; $('#mh-bal').value = '';
     $('#inv-title').textContent = h ? 'Editar aplicação' : 'Nova aplicação';
     $('#inv-name').value = h?.name || '';
-    const money = v => v ? (+v).toFixed(2).replace('.', ',') : '';
-    $('#inv-amount').value = money(h?.amount);
-    $('#inv-rate').value = h?.rate != null ? String(h.rate).replace('.', ',') : String(INDEXES[invEd.index].def);
-    $('#inv-avg').value = money(h?.avg);
-    const d = new Date(); $('#prov-month').value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; $('#prov-value').value = '';
+    $('#inv-rate').value = h?.rate != null ? String(h.rate).replace('.', ',') : String(invEd.kind === 'variavel' ? 10 : INDEXES[invEd.index].def);
+    $('#ap-date').value = todayStr(); $('#ap-value').value = '';
     syncFieldBtns();
     $('#inv-delete').classList.toggle('hidden', !h);
     syncInv();
     $('#inv-sheet').classList.remove('hidden'); $('#inv-backdrop').classList.remove('hidden');
   }
   const closeInv = () => { $('#inv-sheet').classList.add('hidden'); $('#inv-backdrop').classList.add('hidden'); };
-  function draftHolding() {
-    return { kind: invEd.kind, index: invEd.index, amount: Parsers.parseAmount($('#inv-amount').value) || 0, rate: Parsers.parseAmount($('#inv-rate').value) || 0, avg: Parsers.parseAmount($('#inv-avg').value) || 0, history: invEd.history };
-  }
+  const draftHolding = () => ({ kind: invEd.kind, index: invEd.kind === 'fixa' ? invEd.index : null, rate: Parsers.parseAmount($('#inv-rate').value) || 0, aportes: invEd.aportes, history: invEd.history, amount: r2(invEd.aportes.reduce((a, x) => a + x.v, 0)) });
   function syncInv() {
     $$('#inv-kind button').forEach(b => b.classList.toggle('active', b.dataset.k === invEd.kind));
     $('#inv-fixa-box').classList.toggle('hidden', invEd.kind !== 'fixa');
-    $('#inv-var-box').classList.toggle('hidden', invEd.kind !== 'variavel');
     $('#inv-index').innerHTML = Object.entries(INDEXES).map(([k, x]) => `<button type="button" class="pick ${invEd.index === k ? 'on' : ''}" data-ix="${k}">${x.name}</button>`).join('');
-    $('#inv-rate-lbl').textContent = INDEXES[invEd.index].lbl;
-    const hist = [...invEd.history].sort((a, b) => b.m.localeCompare(a.m));
-    const filled = hist.filter(x => x.v > 0);
-    $('#inv-avg-lbl').classList.toggle('hidden', filled.length > 0);
-    $('#avg-box').classList.toggle('hidden', !filled.length);
-    if (filled.length) {
-      const avg = filled.reduce((a, x) => a + x.v, 0) / filled.length;
-      const months = [...filled].reverse().map(x => monthShort(x.m));
-      $('#avg-box').innerHTML = `<small>Média automática</small><b>${fmt(avg)} <span>por mês</span></b><span class="avg-from">${filled.length === 1 ? `só ${months[0]} por enquanto; a média se ajusta conforme você lança os próximos meses` : `média de ${filled.length} meses: ${months.length > 6 ? months.slice(0, 2).join(', ') + ' … ' + months.slice(-2).join(', ') : months.join(', ')}`}</span>`;
-    }
-    $('#prov-list').innerHTML = hist.map(x => `<div class="prov-row"><span>${MES_LONGO[+x.m.slice(5) - 1].replace(/^./, c => c.toUpperCase())} de ${x.m.slice(0, 4)}</span><b>${fmt(x.v)}</b><button type="button" data-rmprov="${x.m}" aria-label="Remover">×</button></div>`).join('') || `<p class="empty-note" style="padding:4px 2px">Nenhum provento lançado ainda.</p>`;
-    $$('#prov-list [data-rmprov]').forEach(b => b.addEventListener('click', () => { invEd.history = invEd.history.filter(x => x.m !== b.dataset.rmprov); syncInv(); }));
-    const h = draftHolding(), m = holdingMonthly(h);
-    $('#inv-preview').textContent = invEd.kind === 'fixa'
-      ? (h.amount ? `Rende cerca de ${fmt(m)} por mês (${pct1(holdingAnnual(h))} ao ano, bruto, antes do IR).` : '')
-      : (m ? `${h.amount ? `Rende ${pct1(m * 12 / h.amount)} ao ano sobre o valor investido.` : ''}` : 'Lance quanto rendeu em cada mês (ou informe uma média).');
+    $('#inv-rate-lbl').textContent = invEd.kind === 'fixa' ? INDEXES[invEd.index].lbl : 'Quanto rende ao ano (%)';
+    const ap = [...invEd.aportes].sort((a, b) => b.d.localeCompare(a.d)), h = draftHolding();
+    $('#ap-total').innerHTML = `<span>Total investido</span><b>${fmt(h.amount)}</b>`;
+    $('#ap-list').innerHTML = ap.map(x => `<div class="prov-row"><span>${shortDate(x.d)}</span><b>${fmt(x.v)}</b><button type="button" data-rmap="${x.id}" aria-label="Remover">×</button></div>`).join('') || `<p class="empty-note" style="padding:4px 2px">Nenhum valor declarado ainda. Digite quanto investiu e toque em Somar.</p>`;
+    $$('#ap-list [data-rmap]').forEach(b => b.addEventListener('click', () => { invEd.aportes = invEd.aportes.filter(x => x.id !== b.dataset.rmap); syncInv(); }));
+    // mês a mês + média automática
+    const ms = monthsOf(h).slice().reverse(), st = rendStats(h);
+    $('#mh-list').innerHTML = ms.map(x => `<div class="prov-row"><span>${cap(MES_LONGO[+x.m.slice(5) - 1])}/${x.m.slice(2, 4)}${x.bal ? `<small>montante ${fmt(x.bal)}</small>` : ''}</span><b>${fmt(+x.v || 0)}${x.bal && x.v ? `<small>${(x.v / x.bal * 100).toFixed(2).replace('.', ',')}%</small>` : ''}</b><button type="button" data-rmmh="${x.m}" aria-label="Remover">×</button></div>`).join('') || `<p class="empty-note" style="padding:4px 2px">Nenhum mês lançado. Lance quanto rendeu (o mês passado já vem escolhido).</p>`;
+    $$('#mh-list [data-rmmh]').forEach(b => b.addEventListener('click', () => { invEd.history = invEd.history.filter(x => x.m !== b.dataset.rmmh); syncInv(); }));
+    $('#mh-avg').classList.toggle('hidden', !st);
+    if (st) $('#mh-avg').innerHTML = `<small>Média automática</small><b>${fmt(st.avg)} <span>por mês</span></b><span class="avg-from">${(st.pct * 100).toFixed(2).replace('.', ',')}% ao mês sobre o montante · de ${st.n} ${st.n === 1 ? 'mês' : 'meses'}: ${st.months.map(monthShort).join(', ')}</span>`;
+    $('#inv-rate-box').classList.toggle('muted-box', !!st);
+    $('#inv-rate-note').textContent = st ? 'Com meses lançados, vale a média do que rendeu (a taxa abaixo fica só de reserva).' : 'Ainda sem meses lançados: o rendimento é estimado por esta taxa.';
+    const m = holdingMonthly(h);
+    $('#inv-preview').textContent = h.amount ? (st ? `Média de ${fmt(m)} por mês (${pct1(holdingAnnual(h))} ao ano no ritmo atual).` : `Rende cerca de ${fmt(m)} por mês (${pct1(holdingAnnual(h))} ao ano, bruto, antes do IR).`) : '';
   }
-  $('#inv-kind').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; invEd.kind = b.dataset.k; syncInv(); });
+  const addMonthRow = () => {
+    const mk = $('#mh-month').value, v = Parsers.parseAmount($('#mh-v').value), bal = Parsers.parseAmount($('#mh-bal').value);
+    if (!mk) { toast('Escolha o mês'); return false; }
+    if (!(isFinite(v) && v >= 0) && !(isFinite(bal) && bal > 0)) { $('#mh-v').focus(); toast('Digite quanto rendeu'); return false; }
+    const tmp = { history: invEd.history }; setMonth(tmp, mk, isFinite(v) ? v : 0, isFinite(bal) ? bal : null); invEd.history = tmp.history;
+    $('#mh-v').value = ''; $('#mh-bal').value = ''; syncInv(); return true;
+  };
+  $('#mh-add').addEventListener('click', addMonthRow);
+  $('#inv-kind').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const was = invEd.kind; invEd.kind = b.dataset.k; if (was !== invEd.kind && !invEd.editing) $('#inv-rate').value = String(invEd.kind === 'variavel' ? 10 : INDEXES[invEd.index].def); syncInv(); });
   $('#inv-index').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     const prevDef = INDEXES[invEd.index].def;
@@ -3148,31 +3196,32 @@
     if (!$('#inv-rate').value || Parsers.parseAmount($('#inv-rate').value) === prevDef) $('#inv-rate').value = String(INDEXES[invEd.index].def);
     syncInv();
   });
-  ['#inv-amount', '#inv-rate', '#inv-avg'].forEach(k => $(k).addEventListener('input', syncInv));
-  $('#prov-add').addEventListener('click', () => {
-    const m = $('#prov-month').value, v = Parsers.parseAmount($('#prov-value').value);
-    if (!m) { toast('Escolha o mês'); return; }
-    if (!isFinite(v) || v <= 0) { $('#prov-value').focus(); toast('Digite o valor recebido'); return; }
-    const ex = invEd.history.find(x => x.m === m);
-    if (ex) ex.v = r2(ex.v + v); else invEd.history.push({ m, v: r2(v) });
-    $('#prov-value').value = ''; syncInv();
-  });
+  $('#inv-rate').addEventListener('input', syncInv);
+  const addAporte = () => {
+    const d = $('#ap-date').value || todayStr(), v = Parsers.parseAmount($('#ap-value').value);
+    if (!isFinite(v) || v <= 0) { $('#ap-value').focus(); toast('Digite quanto investiu'); return false; }
+    invEd.aportes.push({ id: uid(), d, v: r2(v) });
+    $('#ap-value').value = ''; syncInv(); return true;
+  };
+  $('#ap-add').addEventListener('click', addAporte);
+  $('#ap-value').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addAporte(); } });
   $('#inv-close').addEventListener('click', closeInv);
   $('#inv-backdrop').addEventListener('click', closeInv);
   $('#inv-delete').addEventListener('click', async () => {
-    if (!invEd.editing || !(await ask({ title: `Excluir “${invEd.editing.name}”?`, text: 'Os proventos lançados nela também saem.', ok: 'Excluir', danger: true }))) return;
-    invCfg().holdings = invCfg().holdings.filter(h => h.id !== invEd.editing.id); invCfg().patStart = todayStr(); save(); closeInv(); render(); toast('Aplicação excluída');
+    if (!invEd.editing || !(await ask({ title: `Excluir “${invEd.editing.name}”?`, text: 'Os valores investidos declarados nela também saem.', ok: 'Excluir', danger: true }))) return;
+    invCfg().holdings = invCfg().holdings.filter(h => h.id !== invEd.editing.id); save(); closeInv(); render(); toast('Aplicação excluída');
   });
   $('#inv-sheet').addEventListener('submit', e => {
     e.preventDefault();
+    if (Parsers.parseAmount($('#ap-value').value) > 0) addAporte(); // digitou e não tocou em Somar: soma também
+    if (Parsers.parseAmount($('#mh-v').value) > 0 || Parsers.parseAmount($('#mh-bal').value) > 0) addMonthRow();
     const h = draftHolding();
     const name = $('#inv-name').value.trim() || (h.kind === 'fixa' ? `Renda fixa (${INDEXES[h.index].name})` : 'Renda variável');
-    if (!(h.amount > 0) && !(h.kind === 'variavel' && (h.history.length || h.avg))) { $('#inv-amount').focus(); toast('Digite quanto tem investido'); return; }
-    const data = { name, kind: h.kind, amount: r2(h.amount), index: h.kind === 'fixa' ? h.index : null, rate: h.kind === 'fixa' ? h.rate : null, avg: h.kind === 'variavel' ? h.avg : null, history: h.kind === 'variavel' ? h.history : [] };
+    if (!(h.amount > 0)) { $('#ap-value').focus(); toast('Digite quanto investiu'); return; }
+    const data = { name, kind: h.kind, index: h.index, rate: h.rate, aportes: h.aportes, history: h.history, amount: h.amount };
     const iv = invCfg();
     if (invEd.editing) Object.assign(iv.holdings.find(x => x.id === invEd.editing.id), data); else iv.holdings.push({ id: uid(), ...data });
-    iv.patStart = todayStr();
-    save(); closeInv(); render(); toast(`${name}: ${fmt(holdingMonthly(data))} por mês`);
+    save(); closeInv(); render(); toast(`${name}: ${fmt(h.amount)} investidos · ${fmt(holdingMonthly(data))} por mês`);
   });
 
   /* =================== painéis =================== */
@@ -3180,18 +3229,27 @@
     const list = $('#space-list');
     list.innerHTML = spaces.list.map(s => {
       const d = s.id === spaces.active ? db : load(s.id);
-      const on = s.id === spaces.active;
+      const on = s.id === spaces.active, shut = !on && !isOpen(s);
       return `<div class="space-item ${on ? 'on' : ''}" data-id="${s.id}">
         <button class="space-main" data-act="open"><span class="space-av" style="background:${s.color}">${esc(s.name.trim()[0]?.toUpperCase() || '?')}</span>
-          <span class="grow"><b>${esc(s.name)}</b><small>${d.txs.length} lançamento${d.txs.length === 1 ? '' : 's'} · ${d.banks.length} conta${d.banks.length === 1 ? '' : 's'}${on ? ' · aberto agora' : ''}</small></span>
+          <span class="grow"><b>${esc(s.name)}</b><small>${shut ? `🔒 protegido com senha · ${esc(s.login.user)}` : `${d.txs.length} lançamento${d.txs.length === 1 ? '' : 's'} · ${d.banks.length} conta${d.banks.length === 1 ? '' : 's'}${locked(s) ? ' · 🔒' : ''}${on ? ' · aberto agora' : ''}`}</small></span>
           ${on ? `<span class="space-check">${svg('ok')}</span>` : `<svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>`}</button>
-        <div class="space-tools"><button data-act="rename">Renomear</button>${on ? '' : '<button data-act="delete" class="danger">Excluir</button>'}</div>
+        ${shut ? '' : `<div class="space-tools"><button data-act="rename">Renomear</button>${on ? '' : '<button data-act="delete" class="danger">Excluir</button>'}</div>`}
       </div>`;
     }).join('');
     list.querySelectorAll('.space-item').forEach(el => {
       const id = el.dataset.id, s = spaces.list.find(x => x.id === id);
       el.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', async () => {
-        if (b.dataset.act === 'open') { if (id !== spaces.active) switchSpace(id); else closeSpaces(); }
+        if (b.dataset.act === 'open') {
+          if (id === spaces.active) { closeSpaces(); return; }
+          if (!isOpen(s)) {
+            const pw = await askPw(`Senha de “${s.name}”`, `Esse painel é a conta “${s.login.user}”. Digite a senha para abrir.`, 'Entrar'); if (pw == null) return;
+            if (!(await checkPw(s, pw))) { toast('Senha incorreta'); return; }
+            if (!(await verifySteps(s))) { toast('Verificação não concluída'); return; }
+            markOpen(id);
+          }
+          switchSpace(id);
+        }
         if (b.dataset.act === 'rename') {
           const n = await askText({ title: 'Renomear painel', ok: 'Salvar', input: { value: s.name, placeholder: 'Nome do painel' } }); if (!n) return;
           s.name = n.trim().slice(0, 40); saveSpaces(); renderTop(); openSpaces();
@@ -3233,6 +3291,340 @@
     saveSpaces(); switchSpace(id);
   });
 
+
+  /* =================== contas com login e senha (ficam só neste celular) =================== */
+  // Cada conta é um painel com usuário e senha. A senha nunca é guardada: só um resumo (PBKDF2) dela.
+  const AUTH_KEY = STORE_KEY + ':auth', WELCOME_KEY = STORE_KEY + ':welcome';
+  const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+  const unhex = h => new Uint8Array((h.match(/../g) || []).map(x => parseInt(x, 16)));
+  async function pwHash(pw, salt) {
+    if (window.crypto?.subtle) {
+      const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
+      return 'p:' + hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: unhex(salt), iterations: 120000, hash: 'SHA-256' }, k, 256));
+    }
+    let h = 2166136261 >>> 0; const t = salt + '|' + pw; // reserva para navegadores sem criptografia
+    for (let r = 0; r < 20000; r++) for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i) ^ r, 16777619) >>> 0;
+    return 'f:' + h.toString(16);
+  }
+  const newSalt = () => { const a = new Uint8Array(16); (window.crypto || {}).getRandomValues ? crypto.getRandomValues(a) : a.forEach((_, i) => { a[i] = Math.random() * 256; }); return hex(a); };
+  const normUser = u => String(u || '').trim().toLowerCase().replace(/\s+/g, '');
+  const locked = sp => !!sp?.login;
+  const hasLogins = () => spaces.list.some(locked);
+  const unlockedIds = () => { try { return JSON.parse(sessionStorage.getItem(AUTH_KEY)) || []; } catch (e) { return []; } };
+  const setUnlocked = ids => { try { sessionStorage.setItem(AUTH_KEY, JSON.stringify(ids)); } catch (e) { /* */ } };
+  const isOpen = sp => !locked(sp) || unlockedIds().includes(sp.id);
+  const markOpen = id => { const u = unlockedIds(); if (!u.includes(id)) u.push(id); setUnlocked(u); };
+  async function makeLogin(user, pw) { const salt = newSalt(); return { user: normUser(user), salt, hash: await pwHash(pw, salt) }; }
+  const checkPw = async (sp, pw) => !!sp?.login && (await pwHash(pw, sp.login.salt)) === sp.login.hash;
+  const userTaken = (u, except) => spaces.list.some(x => x.login && x.login.user === normUser(u) && x.id !== except);
+  function pwProblem(user, pw, pw2, except) {
+    if (normUser(user).length < 3) return 'O usuário precisa ter pelo menos 3 letras';
+    if (userTaken(user, except)) return 'Já existe uma conta com esse usuário neste celular';
+    if (String(pw).length < 4) return 'A senha precisa ter pelo menos 4 caracteres';
+    if (pw !== pw2) return 'As duas senhas não são iguais';
+    return '';
+  }
+  // abre um painel sem passar pela troca normal (usado pela tela de entrada)
+  function enterSpace(id, view = 'panorama') {
+    if (id !== spaces.active) { try { localStorage.setItem(spaceKey(spaces.active), JSON.stringify(db)); } catch (e) { /* */ } spaces.active = id; saveSpaces(); db = load(); dataVer++; ui.bank = ''; ui.monthPick = null; slots = null; review = []; }
+    applyTheme(); hideAuth(); go(view);
+  }
+  function freeSpace() {
+    let sp = spaces.list.find(x => !locked(x));
+    if (!sp) { sp = { id: uid(), name: 'Sem conta', color: SPACE_COLORS[spaces.list.length % SPACE_COLORS.length] }; spaces.list.push(sp); try { localStorage.setItem(spaceKey(sp.id), JSON.stringify(emptyDb())); } catch (e) { /* */ } saveSpaces(); }
+    return sp;
+  }
+  const welcomeSeen = () => { try { return localStorage.getItem(WELCOME_KEY) === '1'; } catch (e) { return true; } };
+  const seeWelcome = () => { try { localStorage.setItem(WELCOME_KEY, '1'); } catch (e) { /* */ } };
+  const freshInstall = () => !hasLogins() && !welcomeSeen() && spaces.list.every(x => { const d = x.id === spaces.active ? db : load(x.id); return !d.txs.length && !d.banks.length && !(d.incomes || []).length; });
+  const authOn = () => !$('#auth').classList.contains('hidden');
+  function authMode(m) {
+    $('#auth-login').classList.toggle('hidden', m !== 'login');
+    $('#auth-new').classList.toggle('hidden', m !== 'new');
+    $('#auth-create').classList.toggle('hidden', m === 'new');
+    $('#auth-sub').textContent = m === 'new' ? 'Crie sua conta: usuário e senha ficam só neste celular' : hasLogins() ? 'Entre na sua conta' : 'Bem-vindo! Como você quer começar?';
+    $('#auth-back').classList.toggle('hidden', !(m === 'new' && hasLogins()));
+    $('#auth-skip').classList.toggle('hidden', hasLogins());
+    if (m === 'new') { $('#an-name').value = ''; $('#an-user').value = ''; $('#an-pw').value = ''; $('#an-pw2').value = ''; }
+  }
+  function showAuth(mode) {
+    closeSpaces?.();
+    authMode(mode || (hasLogins() ? 'login' : 'start'));
+    $('#al-pw').value = ''; $('#al-msg').textContent = '';
+    const cur = currentSpace(); if (locked(cur) && !$('#al-user').value) $('#al-user').value = cur.login.user;
+    $('#auth').classList.remove('hidden'); document.documentElement.classList.add('auth-open');
+  }
+  function hideAuth() { $('#auth').classList.add('hidden'); document.documentElement.classList.remove('auth-open'); $('#al-pw').value = ''; }
+  const needAuth = () => locked(currentSpace()) && !isOpen(currentSpace());
+  $('#auth-login').addEventListener('submit', async e => {
+    e.preventDefault();
+    const u = normUser($('#al-user').value), pw = $('#al-pw').value, sp = spaces.list.find(x => x.login?.user === u);
+    if (!u || !pw) { $('#al-msg').textContent = 'Digite o usuário e a senha'; return; }
+    if (!sp || !(await checkPw(sp, pw))) { $('#al-msg').textContent = 'Usuário ou senha incorretos'; $('#al-pw').value = ''; $('#al-pw').focus(); return; }
+    if (!(await verifySteps(sp))) { $('#al-msg').textContent = 'Verificação não concluída. Tente de novo.'; $('#al-pw').value = ''; return; }
+    setUnlocked([sp.id]); seeWelcome(); enterSpace(sp.id); toast(`Olá! Conta “${sp.name}” aberta`);
+  });
+  $('#auth-new').addEventListener('submit', async e => {
+    e.preventDefault();
+    const name = $('#an-name').value.trim() || $('#an-user').value.trim(), user = $('#an-user').value, pw = $('#an-pw').value;
+    const bad = pwProblem(user, pw, $('#an-pw2').value); if (bad) { toast(bad); return; }
+    // primeira conta num celular sem nada: usa o painel vazio que já existe
+    const cur = currentSpace(), reuse = !hasLogins() && !locked(cur) && !db.txs.length && !db.banks.length && !(db.incomes || []).length;
+    const sp = reuse ? cur : { id: uid(), color: SPACE_COLORS[spaces.list.length % SPACE_COLORS.length] };
+    sp.name = name.slice(0, 40); sp.login = await makeLogin(user, pw);
+    if (!reuse) { spaces.list.push(sp); try { localStorage.setItem(spaceKey(sp.id), JSON.stringify(emptyDb())); } catch (err) { /* */ } }
+    saveSpaces(); setUnlocked([sp.id]); seeWelcome(); enterSpace(sp.id); save();
+    toast(`Conta criada. Entre com “${sp.login.user}” e sua senha`);
+  });
+  $('#auth-create').addEventListener('click', () => authMode('new'));
+  $('#auth-back').addEventListener('click', () => authMode('login'));
+  $('#auth-skip').addEventListener('click', () => { seeWelcome(); enterSpace(freeSpace().id); });
+  $('#auth-fatura').addEventListener('click', () => { seeWelcome(); enterSpace(freeSpace().id, 'importar'); toast('Escolha o banco e o arquivo da fatura'); });
+  $('#auth-restore').addEventListener('change', async e => {
+    const f = e.target.files[0]; if (!f) return; e.target.value = '';
+    const d = parseBackup(await f.text().catch(() => ''));
+    if (!d) { toast('Esse arquivo não é um backup do app'); return; }
+    seeWelcome();
+    if (!hasLogins()) { hideAuth(); return restoreBackup(d); }
+    await restoreBackup(d, { forceMerge: true }); // com contas no celular, o backup só acrescenta: nunca apaga uma conta
+    if (needAuth()) showAuth('login'); else hideAuth();
+  });
+  $('#auth-forgot').addEventListener('click', async () => {
+    const u = normUser($('#al-user').value), sp = spaces.list.find(x => x.login?.user === u);
+    const ch = await new Promise(res => openPicker('Esqueci a senha', (body, done) => {
+      body.innerHTML = `<p class="restore-q">A senha fica só neste celular e não dá para recuperá-la. Você pode:</p>
+        <label class="restore-opt"><input type="file" class="hidden" id="forgot-file"><b>Abrir um arquivo de backup</b><small>Os dados do backup entram como um painel novo, sem senha. Depois você cria um login novo para ele em Mais.</small></label>
+        ${sp ? `<button type="button" class="restore-opt danger" data-m="del"><b>Apagar a conta “${esc(sp.name)}”</b><small>Apaga deste celular os dados dessa conta. Não dá para desfazer.</small></button>` : `<p class="restore-q">Para apagar uma conta, digite o usuário dela antes de tocar em “Esqueci a senha”.</p>`}`;
+      body.querySelector('#forgot-file').addEventListener('change', ev => { const f = ev.target.files[0]; if (f) done(f); });
+      body.onclick = ev => { const b = ev.target.closest('[data-m]'); if (b) done(b.dataset.m); };
+    }).then(res));
+    if (ch instanceof File) {
+      const d = parseBackup(await ch.text().catch(() => ''));
+      if (!d) { toast('Esse arquivo não é um backup do app'); return; }
+      const before = new Set(spaces.list.map(x => x.id));
+      await restoreBackup(d, { forceMerge: true, asNew: true });
+      const nw = spaces.list.find(x => !before.has(x.id));
+      if (nw) { seeWelcome(); enterSpace(nw.id); }
+      return;
+    }
+    if (ch === 'del' && sp) {
+      if (!(await ask({ title: `Apagar a conta “${sp.name}”?`, text: 'Todos os lançamentos, contas, rendas e investimentos dela serão apagados deste celular. Os arquivos de backup já salvos continuam onde estão.', ok: 'Apagar conta', danger: true }))) return;
+      try { localStorage.removeItem(spaceKey(sp.id)); prefKeys(sp.id).forEach(k => localStorage.removeItem(k)); localStorage.removeItem(themeKey(sp.id)); } catch (e) { /* */ }
+      spaces.list = spaces.list.filter(x => x.id !== sp.id);
+      if (!spaces.list.length) spaces.list.push({ id: 'main', name: 'Meu painel', color: SPACE_COLORS[0] });
+      if (spaces.active === sp.id) { spaces.active = (spaces.list.find(x => !locked(x)) || spaces.list[0]).id; db = load(); dataVer++; }
+      saveSpaces(); stashNow?.(); $('#al-user').value = ''; toast('Conta apagada');
+      showAuth(hasLogins() ? 'login' : 'start');
+    }
+  });
+  $$('#auth .pw-eye').forEach(b => b.addEventListener('click', () => { const i = b.previousElementSibling; i.type = i.type === 'password' ? 'text' : 'password'; b.classList.toggle('on', i.type === 'text'); }));
+  // ao voltar para o app depois de 5 minutos fora, pede a senha de novo
+  let hiddenAt = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    if (hiddenAt && Date.now() - hiddenAt > 5 * 60000 && locked(currentSpace())) { setUnlocked([]); showAuth('login'); }
+    hiddenAt = 0;
+  });
+  // cartão “Conta e senha” em Mais
+  function renderAcct() {
+    const sp = currentSpace(), el = $('#acct-body'); if (!el) return;
+    el.innerHTML = locked(sp)
+      ? `<div class="acct-who"><span class="space-av" style="background:${sp.color}">${esc(sp.name.trim()[0]?.toUpperCase() || '?')}</span><span class="grow"><b>${esc(sp.name)}</b><small>Usuário: ${esc(sp.login.user)} · senha${stepsOf(sp).length ? ' + ' + stepsOf(sp).join(' + ') : ''}</small></span></div>
+        ${stepsHtml(sp)}
+        <div class="acct-acts"><button class="ghost small" data-acct="pw">Trocar senha</button><button class="ghost small" data-acct="off">Tirar a senha</button></div>
+        <button class="cta" data-acct="out">Sair da conta</button>`
+      : `<p class="acct-note">Este painel abre sem senha. Crie um usuário e uma senha para que só quem souber entre nele.</p>
+        <button class="cta" data-acct="new">Criar login e senha</button>`;
+    el.insertAdjacentHTML('beforeend', `<p class="restore-note">A senha fica só neste celular. O arquivo de backup leva os dados e a conta: guarde-o em lugar seguro.${hasLogins() ? ' Ao abrir o app, ele pede o usuário e a senha; depois de 5 minutos fora, pede de novo.' : ''}</p>`);
+    el.querySelectorAll('[data-acct]').forEach(b => b.addEventListener('click', () => acctAction(b.dataset.acct)));
+    el.querySelectorAll('[data-step]').forEach(b => b.addEventListener('click', () => toggleStep(b.dataset.step)));
+  }
+  const askPw = (title, text, ok = 'Continuar') => openDlg({ title, text, icon: 'lock', ok, input: { type: 'password', placeholder: 'Senha' } }).then(v => typeof v === 'string' ? v : null);
+  async function acctAction(a) {
+    const sp = currentSpace();
+    if (a === 'out') { save(); setUnlocked([]); showAuth('login'); return; }
+    if (a === 'mail') { if (await configMail()) renderAcct(); return; }
+    if (a === 'new' || a === 'pw') {
+      if (a === 'pw') { const cur = await askPw('Senha atual', `Digite a senha atual de “${sp.login.user}”.`); if (cur == null) return; if (!(await checkPw(sp, cur))) { toast('Senha incorreta'); return; } }
+      const user = a === 'pw' ? sp.login.user : await askText({ title: 'Escolha um usuário', text: 'É com ele que você entra. Sem espaços, pelo menos 3 letras.', icon: 'user', ok: 'Próximo', input: { value: normUser(sp.name), placeholder: 'ex.: felipe' } });
+      if (!user) return;
+      if (a === 'new') { const bad = pwProblem(user, '1234', '1234', sp.id); if (bad) { toast(bad); return; } }
+      const pw = await askPw(a === 'pw' ? 'Nova senha' : 'Crie uma senha', 'Pelo menos 4 caracteres.', 'Próximo'); if (pw == null) return;
+      const pw2 = await askPw('Repita a senha', 'Digite a mesma senha de novo.', 'Salvar'); if (pw2 == null) return;
+      const bad = pwProblem(user, pw, pw2, sp.id); if (bad) { toast(bad); return; }
+      sp.login = await makeLogin(user, pw); saveSpaces(); markOpen(sp.id); seeWelcome(); save();
+      toast(a === 'pw' ? 'Senha trocada' : `Login criado: entre com “${sp.login.user}” e sua senha`); renderAcct(); return;
+    }
+    if (a === 'off') {
+      const cur = await askPw('Tirar a senha?', `Digite a senha de “${sp.login.user}”. Depois disso, este painel abre sem pedir senha.`, 'Tirar a senha'); if (cur == null) return;
+      if (!(await checkPw(sp, cur))) { toast('Senha incorreta'); return; }
+      delete sp.login; saveSpaces(); save(); toast('Este painel abre sem senha agora'); renderAcct();
+    }
+  }
+
+
+  /* =================== etapas de segurança de cada conta =================== */
+  // Depois da senha, cada conta pode pedir: biometria (digital ou rosto), código do app autenticador e código por e-mail.
+  const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+  const unb64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+  // biometria: no Android, a do próprio sistema; no iPhone/navegador, Face ID/Touch ID pelo WebAuthn
+  const bioWaits = {};
+  window.onBio = (id, ok, msg) => { const f = bioWaits[id]; delete bioWaits[id]; if (f) f({ ok, msg }); };
+  async function bioKind() {
+    if (window.Android?.bioStatus) { const st = window.Android.bioStatus(); return st === 'ok' ? 'android' : st === 'unenrolled' ? 'unenrolled' : null; }
+    try { if (window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()) return 'webauthn'; } catch (e) { /* */ }
+    return null;
+  }
+  const bioName = () => IS_IOS ? 'Face ID ou Touch ID' : 'digital ou rosto';
+  function androidBio(title, sub) {
+    return new Promise(res => { const id = uid(); bioWaits[id] = res; try { window.Android.bioAuth(id, title, sub); } catch (e) { delete bioWaits[id]; res({ ok: false, msg: e.message }); } });
+  }
+  async function bioEnroll(sp) {
+    const k = await bioKind();
+    if (k === 'unenrolled') { toast('Cadastre uma digital ou o rosto nas configurações do celular primeiro'); return null; }
+    if (!k) { toast('Este aparelho não tem biometria disponível'); return null; }
+    if (k === 'android') { const r = await androidBio('Ativar biometria', `Conta ${sp.login.user}`); return r.ok ? { on: true } : (r.msg && toast(r.msg), null); }
+    try {
+      const c = await navigator.credentials.create({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), rp: { name: 'Finanças Martins' },
+        user: { id: crypto.getRandomValues(new Uint8Array(16)), name: sp.login.user, displayName: sp.name },
+        pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+        authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' }, timeout: 60000 } });
+      return { on: true, cred: b64(c.rawId) };
+    } catch (e) { toast('Biometria não ativada'); return null; }
+  }
+  async function bioCheck(sp) {
+    const k = await bioKind();
+    if (!k || k === 'unenrolled') return 'skip'; // aparelho sem biometria: valem as outras etapas
+    if (k === 'android') { const r = await androidBio('Confirme que é você', `Entrar na conta ${sp.login.user}`); return r.ok; }
+    if (!sp.login.bio.cred) return 'skip';
+    try { await navigator.credentials.get({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), allowCredentials: [{ type: 'public-key', id: unb64(sp.login.bio.cred) }], userVerification: 'required', timeout: 60000 } }); return true; }
+    catch (e) { return false; }
+  }
+  // verificação em 2 passos: código de 6 números que muda a cada 30 s (Google Authenticator, Microsoft Authenticator…)
+  const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  const b32enc = a => { let bits = '', out = ''; for (const x of a) bits += x.toString(2).padStart(8, '0'); for (let i = 0; i < bits.length; i += 5) out += B32[parseInt(bits.slice(i, i + 5).padEnd(5, '0'), 2)]; return out; };
+  const b32dec = t => { let bits = ''; for (const c of t.replace(/[\s=]/g, '').toUpperCase()) { const v = B32.indexOf(c); if (v >= 0) bits += v.toString(2).padStart(5, '0'); } const out = []; for (let i = 0; i + 8 <= bits.length; i += 8) out.push(parseInt(bits.slice(i, i + 8), 2)); return new Uint8Array(out); };
+  async function totpAt(secret, step) {
+    const key = await crypto.subtle.importKey('raw', b32dec(secret), { name: 'HMAC', hash: 'SHA-1' }, false, ['sign']);
+    const msg = new ArrayBuffer(8), dv = new DataView(msg); dv.setUint32(0, Math.floor(step / 4294967296)); dv.setUint32(4, step >>> 0);
+    const h = new Uint8Array(await crypto.subtle.sign('HMAC', key, msg)), o = h[19] & 15;
+    return String((((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3]) % 1e6).padStart(6, '0');
+  }
+  async function totpOk(secret, code) {
+    code = String(code || '').replace(/\D/g, ''); if (code.length !== 6) return false;
+    const now = Math.floor(Date.now() / 30000);
+    for (const d of [0, -1, 1]) if ((await totpAt(secret, now + d)) === code) return true;
+    return false;
+  }
+  const otpUri = (sp, secret) => `otpauth://totp/${encodeURIComponent('Finanças Martins:' + sp.login.user)}?secret=${secret}&issuer=${encodeURIComponent('Finanças Martins')}&digits=6&period=30`;
+  function qrSvg(text) {
+    if (!window.qrcode) return '';
+    const q = qrcode(0, 'M'); q.addData(text); q.make();
+    return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+  }
+  function totpSetup(sp) {
+    const secret = b32enc(crypto.getRandomValues(new Uint8Array(20))), uri = otpUri(sp, secret);
+    return openPicker('Verificação em 2 passos', (body, done) => {
+      body.innerHTML = `<p class="restore-q">1. Instale um app autenticador (Google Authenticator, Microsoft Authenticator…).<br>2. No app, toque em <b>+</b> e leia o código abaixo, ou toque em “Abrir no autenticador”.<br>3. Digite o código de 6 números que aparecer.</p>
+        <div class="otp-qr">${qrSvg(uri)}</div>
+        <a class="ghost small otp-open" href="${uri}">Abrir no autenticador</a>
+        <div class="otp-key"><small>Ou digite esta chave no app</small><b>${secret.match(/.{1,4}/g).join(' ')}</b></div>
+        <form class="otp-row" autocomplete="off"><input inputmode="numeric" maxlength="7" placeholder="000000" aria-label="Código de 6 números"><button class="cta" type="submit">Confirmar</button></form>`;
+      const f = body.querySelector('form'), inp = f.querySelector('input');
+      f.addEventListener('submit', async e => { e.preventDefault(); if (await totpOk(secret, inp.value)) done({ secret }); else { inp.value = ''; inp.focus(); toast('Código incorreto. Use o código que está aparecendo agora no app.'); } });
+    });
+  }
+  // código por e-mail (pelo serviço EmailJS, configurado uma vez neste celular)
+  const MAIL_KEY = STORE_KEY + ':emailjs';
+  const mailCfg = () => { try { const c = JSON.parse(localStorage.getItem(MAIL_KEY)); return c?.service && c?.template && c?.key ? c : null; } catch (e) { return null; } };
+  const validEmail = e => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(e || '').trim());
+  const maskEmail = e => { const [u, d] = String(e).split('@'); return `${u.slice(0, 2)}${'•'.repeat(Math.max(1, u.length - 2))}@${d}`; };
+  async function sendMailCode(sp, addr, code) {
+    const c = mailCfg(); if (!c) { toast('Configure o envio de e-mail em Mais → Conta e senha'); return false; }
+    try {
+      const r = await fetch('https://api.emailjs.com/api/v1.0/email/send', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ service_id: c.service, template_id: c.template, user_id: c.key, template_params: { to_email: addr, email: addr, code, passcode: code, user: sp.login.user, app_name: 'Finanças Martins' } }) });
+      if (r.ok) return true;
+      toast(`O serviço de e-mail recusou o envio (${r.status}). Confira as chaves.`); return false;
+    } catch (e) { toast('Sem internet: não consegui enviar o e-mail'); return false; }
+  }
+  const newCode = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 1e6).padStart(6, '0');
+  async function mailRound(sp, addr, title) {
+    let code = newCode(), at = Date.now();
+    toast('Enviando o código…');
+    if (!(await sendMailCode(sp, addr, code))) return false;
+    for (let i = 0; i < 4; i++) {
+      const v = await openDlg({ title, text: `Enviamos um código de 6 números para ${maskEmail(addr)}. Vale por 10 minutos. Não chegou? Veja o spam, ou deixe vazio e toque em Reenviar.`, icon: 'mail', ok: 'Confirmar', cancel: 'Cancelar', input: { mode: 'numeric', placeholder: '000000', allowEmpty: true } });
+      if (typeof v !== 'string') return false;
+      if (!v.trim()) { code = newCode(); at = Date.now(); if (!(await sendMailCode(sp, addr, code))) return false; toast('Código reenviado'); i--; continue; }
+      if (Date.now() - at > 10 * 60000) { toast('Código vencido: enviamos outro'); code = newCode(); at = Date.now(); if (!(await sendMailCode(sp, addr, code))) return false; continue; }
+      if (v.replace(/\D/g, '') === code) return true;
+      toast('Código incorreto');
+    }
+    return false;
+  }
+  // roda as etapas ligadas da conta, depois da senha certa
+  async function verifySteps(sp) {
+    const L = sp.login || {};
+    if (L.bio?.on) {
+      let ok = false;
+      for (let i = 0; i < 3 && !ok; i++) {
+        const r = await bioCheck(sp); if (r === 'skip') { ok = true; break; }
+        ok = r; if (!ok && !(await ask({ title: 'Biometria não confirmada', text: `Tente de novo com ${bioName()}.`, ok: 'Tentar de novo', icon: 'lock' }))) return false;
+      }
+      if (!ok) return false;
+    }
+    if (L.totp?.secret) {
+      let ok = false;
+      for (let i = 0; i < 4 && !ok; i++) {
+        const v = await openDlg({ title: 'Verificação em 2 passos', text: 'Abra o app autenticador e digite o código de 6 números de “Finanças Martins”.', icon: 'lock', ok: 'Confirmar', input: { mode: 'numeric', placeholder: '000000' } });
+        if (typeof v !== 'string') return false;
+        ok = await totpOk(L.totp.secret, v); if (!ok) toast('Código incorreto');
+      }
+      if (!ok) return false;
+    }
+    if (L.email?.on && L.email.addr) { if (!(await mailRound(sp, L.email.addr, 'Código enviado por e-mail'))) return false; }
+    return true;
+  }
+  const stepsOf = sp => [sp.login?.bio?.on && 'biometria', sp.login?.totp?.secret && 'app autenticador', sp.login?.email?.on && 'e-mail'].filter(Boolean);
+  async function configMail() {
+    const c = mailCfg() || {};
+    if (!(await ask({ title: 'Envio de e-mail (EmailJS)', icon: 'mail', ok: 'Continuar',
+      text: 'Para o app mandar o código, use uma conta grátis do EmailJS (emailjs.com):\n\n1. Em Email Services, conecte seu Gmail → copie o Service ID.\n2. Em Email Templates, crie um modelo: em “To Email” escreva {{to_email}} e no texto use {{code}} → copie o Template ID.\n3. Em Account, copie a Public Key.\n\nAs chaves ficam salvas só neste celular.' }))) return false;
+    const service = await askText({ title: 'Service ID', icon: 'mail', ok: 'Próximo', input: { value: c.service || '', placeholder: 'service_xxxxxxx' } }); if (!service) return false;
+    const template = await askText({ title: 'Template ID', icon: 'mail', ok: 'Próximo', input: { value: c.template || '', placeholder: 'template_xxxxxxx' } }); if (!template) return false;
+    const key = await askText({ title: 'Public Key', icon: 'mail', ok: 'Salvar', input: { value: c.key || '', placeholder: 'chave pública da conta' } }); if (!key) return false;
+    try { localStorage.setItem(MAIL_KEY, JSON.stringify({ service: service.trim(), template: template.trim(), key: key.trim() })); } catch (e) { /* */ }
+    toast('Envio de e-mail configurado'); return true;
+  }
+  async function toggleStep(step) {
+    const sp = currentSpace(), L = sp.login; if (!L) return;
+    const on = step === 'bio' ? L.bio?.on : step === 'totp' ? !!L.totp?.secret : L.email?.on;
+    const pw = await askPw(on ? 'Desligar esta etapa?' : 'Confirme sua senha', on ? 'Digite a senha da conta para desligar.' : 'Digite a senha da conta para ligar esta etapa.', on ? 'Desligar' : 'Continuar');
+    if (pw == null) return; if (!(await checkPw(sp, pw))) { toast('Senha incorreta'); return; }
+    if (on) { if (step === 'bio') delete L.bio; else if (step === 'totp') delete L.totp; else delete L.email; saveSpaces(); save(); renderAcct(); toast('Etapa desligada'); return; }
+    if (step === 'bio') { const r = await bioEnroll(sp); if (!r) return; L.bio = r; toast(`Biometria ligada: ${bioName()} ao entrar`); }
+    if (step === 'totp') { const r = await totpSetup(sp); if (!r) return; L.totp = r; toast('Verificação em 2 passos ligada'); }
+    if (step === 'email') {
+      if (!mailCfg() && !(await configMail())) return;
+      const addr = await askText({ title: 'Seu e-mail', text: 'O código de cada entrada vai para este e-mail.', icon: 'mail', ok: 'Enviar código', input: { value: L.email?.addr || '', placeholder: 'voce@gmail.com', mode: 'email' } });
+      if (!addr) return; if (!validEmail(addr)) { toast('E-mail inválido'); return; }
+      if (!(await mailRound(sp, addr.trim(), 'Confirme seu e-mail'))) return;
+      L.email = { on: true, addr: addr.trim().toLowerCase() }; toast('Código por e-mail ligado');
+    }
+    saveSpaces(); save(); renderAcct();
+  }
+  function stepsHtml(sp) {
+    const L = sp.login, sw = on => `<span class="switch ${on ? 'on' : ''}" aria-hidden="true"><i></i></span>`;
+    const row = (k, ic, t, d, on) => `<button class="sec-row" data-step="${k}" role="switch" aria-checked="${!!on}"><span class="sec-ic">${svg(ic)}</span><span class="grow"><b>${t}</b><small>${d}</small></span>${sw(on)}</button>`;
+    const mc = mailCfg();
+    return `<div class="sec-steps"><span class="fs-lbl">Etapas de segurança ao entrar</span>
+      ${row('bio', 'face', 'Biometria e rosto', IS_IOS ? 'Face ID ou Touch ID' : 'Digital ou reconhecimento facial do celular', L.bio?.on)}
+      ${row('totp', 'shield', 'Verificação em 2 passos', 'Código do app autenticador (Google Authenticator)', !!L.totp?.secret)}
+      ${row('email', 'mail', 'Código por e-mail', L.email?.on ? `Envia para ${esc(maskEmail(L.email.addr))} · precisa de internet` : 'Envia um código para o seu e-mail · precisa de internet', L.email?.on)}
+      <button class="link sec-mail" data-acct="mail">${mc ? 'Envio de e-mail configurado · alterar chaves' : 'Configurar envio de e-mail (EmailJS)'}</button></div>`;
+  }
+
   /* =================== backup =================== */
   var stashT = 0;
   function scheduleStash() { if (!window.Android?.stashBackup) return; clearTimeout(stashT); stashT = setTimeout(() => stashNow(), 4000); }
@@ -3259,7 +3651,7 @@
   function buildPayload() {
     return {
       app: 'financas-martins', version: 3, exportedAt: new Date().toISOString(), active: spaces.active,
-      spaces: spaces.list.map(s => ({ id: s.id, name: s.name, color: s.color, data: s.id === spaces.active ? db : load(s.id), theme: readTheme(s.id), wall: wallCache[s.id] || null,
+      spaces: spaces.list.map(s => ({ id: s.id, name: s.name, color: s.color, ...(s.login ? { login: s.login } : {}), data: s.id === spaces.active ? db : load(s.id), theme: readTheme(s.id), wall: wallCache[s.id] || null,
         prefs: Object.fromEntries(prefKeys(s.id).map(k => { try { return [k.slice(spaceKey(s.id).length), localStorage.getItem(k)]; } catch (e) { return [k, null]; } }).filter(([, v]) => v != null)) })),
       period: ui.period,
     };
@@ -3410,19 +3802,20 @@
       body.onclick = e => { const b = e.target.closest('[data-m]'); if (b) done(b.dataset.m); };
     });
   }
-  async function restoreBackup(d) {
+  async function restoreBackup(d, opt = {}) {
+    if (opt.asNew && Array.isArray(d.spaces)) d = { ...d, spaces: d.spaces.map(s => ({ ...s, id: uid(), name: `${s.name} (backup)`.slice(0, 40), login: undefined })) };
     if (Array.isArray(d.spaces) && d.spaces.length) {
       const whenM = d.exportedAt ? ` de ${fmtWhen(d.exportedAt)}` : '';
       const whatM = d.spaces.map(s => `${d.spaces.length > 1 ? `• ${s.name}: ` : ''}${dataSummary(s.data).join(', ') || 'vazio'}`).join('<br>');
-      const mode = hasData() || parcs().length || subs().length ? await chooseRestoreMode(`Backup${whenM}:<br>${whatM}`) : 'replace';
+      const mode = opt.forceMerge ? 'merge' : hasData() || parcs().length || subs().length ? await chooseRestoreMode(`Backup${whenM}:<br>${whatM}`) : 'replace';
       if (!mode) return;
       if (mode === 'merge') {
         save();
         const tot = {};
         for (const s of d.spaces) {
           let id = spaces.list.some(x => x.id === s.id) ? s.id : null;
-          if (!id && d.spaces.length === 1) id = spaces.active;
-          if (!id) { spaces.list.push({ id: s.id, name: s.name, color: s.color || SPACE_COLORS[0] }); id = s.id; }
+          if (!id && d.spaces.length === 1 && !opt.asNew && !opt.forceMerge) id = spaces.active;
+          if (!id) { spaces.list.push({ id: s.id, name: s.name, color: s.color || SPACE_COLORS[0], ...(s.login ? { login: s.login } : {}) }); id = s.id; }
           const cur = id === spaces.active ? db : load(id);
           const n = mergeData(cur, s.data || {});
           for (const [k, v] of Object.entries(n)) tot[k] = (tot[k] || 0) + v;
@@ -3437,7 +3830,8 @@
       const what = d.spaces.map(s => `${d.spaces.length > 1 ? `• ${s.name}: ` : ''}${dataSummary(s.data).join(', ') || 'vazio'}`).join('\n');
       if (!(await ask({ title: 'Restaurar este backup?', text: `Backup${when}${d.spaces.length > 1 ? ` com ${d.spaces.length} painéis` : ''}:\n${what}\n\nTudo o que está neste celular agora será substituído.`, ok: 'Restaurar', danger: true, icon: 'file' }))) return;
       for (const s of spaces.list) { try { localStorage.removeItem(spaceKey(s.id)); } catch (err) { /* */ } }
-      spaces = { active: d.spaces.some(s => s.id === d.active) ? d.active : d.spaces[0].id, list: d.spaces.map(s => ({ id: s.id, name: s.name, color: s.color || SPACE_COLORS[0] })) };
+      spaces = { active: d.spaces.some(s => s.id === d.active) ? d.active : d.spaces[0].id, list: d.spaces.map(s => ({ id: s.id, name: s.name, color: s.color || SPACE_COLORS[0], ...(s.login ? { login: s.login } : {}) })) };
+      setUnlocked(unlockedIds().filter(x => d.spaces.some(s => s.id === x)));
       for (const s of d.spaces) {
         try { localStorage.setItem(spaceKey(s.id), JSON.stringify(migrate(s.data || emptyDb()))); } catch (err) { /* */ }
         if (s.theme) writeTheme(s.id, s.theme); else { try { localStorage.removeItem(themeKey(s.id)); } catch (err) { /* */ } }
@@ -3454,6 +3848,7 @@
     bk.last = bk.last || new Date().toISOString(); saveBk();
     applyTheme();
     toast('Backup restaurado'); go('panorama');
+    if (needAuth()) showAuth('login');
   }
 
   /* =================== dados de exemplo =================== */
@@ -3504,6 +3899,8 @@
   /* =================== botão voltar (Android) =================== */
   window.appBack = () => {
     if (dlgDone) { dlgDone(null); return true; }
+    if (pickDone) { pickDone(null); return true; }
+    if (authOn()) { if (!$('#auth-new').classList.contains('hidden') && hasLogins()) { authMode('login'); return true; } return false; }
     if (!$('#bulk-sheet').classList.contains('hidden')) { closeBulk(); return true; }
     if (!$('#spaces-sheet').classList.contains('hidden')) { closeSpaces(); return true; }
     if (sel.on) { endSelect(); return true; }
@@ -4494,6 +4891,7 @@
   if (document.fonts?.ready) document.fonts.ready.then(() => { if (ui.view === 'panorama' && db.txs.length) renderDashboard(true); });
   applyTheme();
   go('panorama');
+  if (needAuth()) showAuth('login'); else if (freshInstall()) showAuth('start');
   loadWalls();
   setTimeout(() => runAutoBackup(false), 1200);
   // iPhone: aviso para instalar na Tela de Início (só no Safari, fora do app instalado)
