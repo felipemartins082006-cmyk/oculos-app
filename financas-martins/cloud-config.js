@@ -7,7 +7,7 @@ window.CLOUD_CONFIG = {
   storageBucket: "financas-martins.firebasestorage.app",
   messagingSenderId: "819142246641",
   appId: "1:819142246641:web:58da3f486da095e90ae950",
-  googleWebClientId: "", // passo 3 do guia
+  googleWebClientId: "819142246641-qmi9du9tkedi1e7jegbr60qq93nk7opm.apps.googleusercontent.com",
   microsoft: false,
 };
 /* Exemplo:
