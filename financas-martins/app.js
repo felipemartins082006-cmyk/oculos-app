@@ -30,6 +30,8 @@
     face: '<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M9 9.5v1M15 9.5v1M12 9.5v3.5h-1M9.5 15.5c1.4 1.2 3.6 1.2 5 0"/>',
     shield: '<path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.3-7.5 9.5-4.3-1.2-7.5-4.9-7.5-9.5V6z"/><path d="M9 12l2.2 2.2L15.5 10"/>',
     mail: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7l8.5 6 8.5-6"/>',
+    camera: '<path d="M4 8h3l1.6-2.4h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.6"/>',
+    bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
     lock: '<rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
     user: '<circle cx="12" cy="8" r="4"/><path d="M4 20.5c1.4-3.6 4.4-5.5 8-5.5s6.6 1.9 8 5.5"/>',
     power: '<path d="M12 3v8"/><path d="M6.3 7.3a8 8 0 1 0 11.4 0"/>',
@@ -173,6 +175,7 @@
   function migrate(d) {
     d.rules ||= {}; d.banks ||= []; d.txs ||= []; d.incomes ||= [];
     d.methods ||= { off: [], custom: [] };
+    for (const t of d.txs) if (!CAT[t.cat]) t.cat = 'outros'; // categoria desconhecida (backup de outra versão)
     d.invest ||= { holdings: [], rates: { cdi: 14.9, selic: 15, ipca: 4.5 }, count: { on: false, pct: 100 }, addToWealth: false };
     d.invest.holdings ||= []; d.invest.rates ||= { cdi: 14.9, selic: 15, ipca: 4.5 }; d.invest.count ||= { on: false, pct: 100 };
     for (const b of d.banks) {
@@ -196,6 +199,7 @@
     try { localStorage.setItem(spaceKey(spaces.active), JSON.stringify(db)); }
     catch (e) { toast('Não consegui salvar. Faça um backup em Mais.'); }
     scheduleStash();
+    try { cloudDirty(); } catch (e) { /* ainda iniciando */ }
   }
   const bankById = id => db.banks.find(b => b.id === id);
   const instOf = b => INST[b?.inst] || INST.outro;
@@ -700,7 +704,7 @@
     const catTot = {};
     for (const t of txs) if (isSpend(t)) catTot[t.cat] = (catTot[t.cat] || 0) - t.amount;
     const sorted = Object.entries(catTot).sort((a, b) => b[1] - a[1]);
-    const top = sorted.slice(0, 6).map(([id, v]) => ({ id, name: CAT[id].name, value: v, color: CAT[id].color }));
+    const top = sorted.slice(0, 6).map(([id, v]) => ({ id, name: (CAT[id] || CAT.outros).name, value: v, color: (CAT[id] || CAT.outros).color }));
     const rest = sorted.slice(6).reduce((s, [, v]) => s + v, 0);
     if (rest > 0) top.push({ id: null, name: 'Outras', value: rest, color: '#3a3f4d' });
     $('#cats-total').textContent = fmtShort(T.out);
@@ -984,7 +988,7 @@
       if (grouped && t.date !== last) { last = t.date; html += `<div class="day-head"><span>${dayLabel(t.date)}</span><span>${fmt(dayTot[t.date])}</span></div>`; }
       const c = CAT[t.cat] || CAT.outros; const b = bankById(t.bank);
       html += `<div class="tx ${t.off ? 'off' : ''} ${t.virtual ? 'auto' : ''} ${sel.ids.has(t.id) ? 'sel' : ''}" data-id="${t.id}" role="button" tabindex="0"><span class="check">${svg('ok')}</span>${tile(t.cat)}
-        <div class="t"><div class="d">${t.off ? '<span class="off-tag">desligado</span>' : ''}${t.virtual ? `<span class="auto-tag">${t.parc ? 'parcela' : t.sub ? 'assinatura' : 'automática'}</span>` : ''}${esc(t.desc)}</div><div class="m">${grouped ? '' : shortDate(t.date) + ' · '}${t.time ? t.time + ' · ' : ''}${t.items?.length ? `${t.items.length} ${t.items.length === 1 ? 'item' : 'itens'} · ` : ''}${t.note ? 'anotação · ' : ''}${esc(c.name)}${t.method && methodById(t.method) ? ' · ' + esc(methodById(t.method).name) + (b ? ' ' + esc(b.name) : '') : b ? ' · ' + esc(acctLabel(b)) : ''}</div></div>
+        <div class="t"><div class="d">${t.off ? '<span class="off-tag">desligado</span>' : ''}${t.virtual ? `<span class="auto-tag">${t.parc ? 'parcela' : t.sub ? 'assinatura' : 'automática'}</span>` : ''}${t.source === 'notif' ? '<span class="auto-tag notif">notificação</span>' : ''}${esc(t.desc)}</div><div class="m">${grouped ? '' : shortDate(t.date) + ' · '}${t.time ? t.time + ' · ' : ''}${t.items?.length ? `${t.items.length} ${t.items.length === 1 ? 'item' : 'itens'} · ` : ''}${t.note ? 'anotação · ' : ''}${t.photos?.length ? '📷 · ' : ''}${esc(c.name)}${t.method && methodById(t.method) ? ' · ' + esc(methodById(t.method).name) + (b ? ' ' + esc(b.name) : '') : b ? ' · ' + esc(acctLabel(b)) : ''}</div></div>
         <span class="a ${t.amount > 0 ? 'in' : ''}">${t.amount > 0 ? '+' : '−'} ${fmt(Math.abs(t.amount))}</span></div>`;
     }
     return html || `<p class="empty-note" style="padding:20px 4px">Nenhum lançamento encontrado.</p>`;
@@ -1250,6 +1254,7 @@
     kpShow(true);
     sheet.items = (tx?.items || []).map(it => ({ name: it.name || '', v: money2(Math.abs(it.v || 0)) }));
     renderItems();
+    sheetPhotos = [...(tx?.photos || [])]; renderSheetPhotos();
     $('#tx-date').value = tx ? tx.date : todayStr();
     $('#tx-time').value = tx ? (tx.time || '') : nowTime();
     syncFieldBtns();
@@ -1406,6 +1411,7 @@
       const changed = t.cat !== cat;
       Object.assign(t, { amount, desc, bank: bankId, cat, method: sheet.method, ...when });
       if (items.length) t.items = items; else delete t.items;
+      if (sheetPhotos.length) t.photos = [...sheetPhotos]; else delete t.photos;
       if (sheet.pocket) t.pocket = sheet.pocket; else delete t.pocket;
       if (changed) {
         const key = merchant(desc);
@@ -1415,7 +1421,7 @@
       }
       toast('Lançamento atualizado');
     } else {
-      db.txs.push({ id: uid(), date: when.date, time: when.time, amount, desc, cat, bank: bankId, method: sheet.method, source: 'manual', createdAt: new Date().toISOString(), ...(sheet.pocket ? { pocket: sheet.pocket } : {}), ...(items.length ? { items } : {}) });
+      db.txs.push({ id: uid(), date: when.date, time: when.time, amount, desc, cat, bank: bankId, method: sheet.method, source: 'manual', createdAt: new Date().toISOString(), ...(sheet.pocket ? { pocket: sheet.pocket } : {}), ...(items.length ? { items } : {}), ...(sheetPhotos.length ? { photos: [...sheetPhotos] } : {}) });
       toast(`${sheet.type === 'in' ? 'Entrada' : 'Gasto'} de ${fmt(v)} registrado`);
     }
     save(); closeSheet(); render();
@@ -1650,6 +1656,7 @@
   });
   function renderSettings() {
     renderAcct();
+    { const old = $('#notif-card'); const html = notifCardHtml(); if (old) old.outerHTML = html || '<div id="notif-card" hidden></div>'; else if (html) $('#acct-card').insertAdjacentHTML('afterend', html); bindNotifCard(); }
     renderShowOpts();
     renderBackup();
     renderLook();
@@ -1813,7 +1820,7 @@
 
   // volta o app ao estado de recém-instalado (nada de dados pessoais fica no celular)
   $('#wipe-all').addEventListener('click', async () => {
-    if (!(await ask({ title: 'Apagar tudo deste celular?', text: 'Todos os painéis, contas, lançamentos, parcelas, assinaturas, rendas, investimentos, aparência e preferências serão apagados, e o backup automático é desligado. O app fica como recém-instalado.\n\nOs arquivos de backup que você já salvou não são apagados. Não dá para desfazer.', ok: 'Apagar tudo', danger: true }))) return;
+    if (!(await ask({ title: 'Apagar tudo deste aparelho?', text: 'Todos os painéis, contas, lançamentos, parcelas, assinaturas, rendas, investimentos, aparência e preferências serão apagados, e o backup automático é desligado. O app fica como recém-instalado.\n\nOs arquivos de backup que você já salvou não são apagados. Não dá para desfazer.', ok: 'Apagar tudo', danger: true }))) return;
     if (!(await ask({ title: 'Tem certeza?', text: 'Última confirmação: depois disso, só um arquivo de backup traz os dados de volta.', ok: 'Sim, apagar tudo', danger: true }))) return;
     try { if (window.Android?.setAutoBackup) window.Android.setAutoBackup(false); } catch (e) { /* */ }
     for (const s of spaces.list) { try { idbWall.del(s.id).catch(() => {}); } catch (e) { /* */ } delete wallCache[s.id]; }
@@ -3232,7 +3239,7 @@
       const on = s.id === spaces.active, shut = !on && !isOpen(s);
       return `<div class="space-item ${on ? 'on' : ''}" data-id="${s.id}">
         <button class="space-main" data-act="open"><span class="space-av" style="background:${s.color}">${esc(s.name.trim()[0]?.toUpperCase() || '?')}</span>
-          <span class="grow"><b>${esc(s.name)}</b><small>${shut ? `🔒 protegido com senha · ${esc(s.login.user)}` : `${d.txs.length} lançamento${d.txs.length === 1 ? '' : 's'} · ${d.banks.length} conta${d.banks.length === 1 ? '' : 's'}${locked(s) ? ' · 🔒' : ''}${on ? ' · aberto agora' : ''}`}</small></span>
+          <span class="grow"><b>${esc(s.name)}</b><small>${shut ? `🔒 ${esc(acctUser(s))}` : `${d.txs.length} lançamento${d.txs.length === 1 ? '' : 's'} · ${d.banks.length} conta${d.banks.length === 1 ? '' : 's'}${locked(s) ? ' · 🔒' : ''}${on ? ' · aberto agora' : ''}`}</small></span>
           ${on ? `<span class="space-check">${svg('ok')}</span>` : `<svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>`}</button>
         ${shut ? '' : `<div class="space-tools"><button data-act="rename">Renomear</button>${on ? '' : '<button data-act="delete" class="danger">Excluir</button>'}</div>`}
       </div>`;
@@ -3242,7 +3249,10 @@
       el.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', async () => {
         if (b.dataset.act === 'open') {
           if (id === spaces.active) { closeSpaces(); return; }
-          if (!isOpen(s)) {
+          if (!isOpen(s) && s.cloud) {
+            if (cloudSession() === s.cloud.uid && (!hasSteps(s) || (await verifySteps(s)))) markOpen(id);
+            else { closeSpaces(); enterSpace(id); showAuth('login'); toast(`Entre com a conta ${s.cloud.email}`); return; }
+          } else if (!isOpen(s)) {
             const pw = await askPw(`Senha de “${s.name}”`, `Esse painel é a conta “${s.login.user}”. Digite a senha para abrir.`, 'Entrar'); if (pw == null) return;
             if (!(await checkPw(s, pw))) { toast('Senha incorreta'); return; }
             if (!(await verifySteps(s))) { toast('Verificação não concluída'); return; }
@@ -3276,6 +3286,7 @@
     applyTheme();
     closeSpaces(); go('panorama');
     toast(`Painel “${currentSpace().name}”`);
+    if (currentSpace().cloud) { watchMeta(currentSpace()); cloudPull(); } else { unsubMeta?.(); unsubMeta = null; }
   }
   $('#space-btn').addEventListener('click', openSpaces);
   $('#manage-spaces').addEventListener('click', openSpaces);
@@ -3292,9 +3303,11 @@
   });
 
 
-  /* =================== contas com login e senha (ficam só neste celular) =================== */
-  // Cada conta é um painel com usuário e senha. A senha nunca é guardada: só um resumo (PBKDF2) dela.
-  const AUTH_KEY = STORE_KEY + ':auth', WELCOME_KEY = STORE_KEY + ':welcome';
+  /* =================== contas: na nuvem (Google, Microsoft, e-mail) ou só neste aparelho =================== */
+  // Toda pessoa entra com uma conta. Conta na nuvem: os dados ficam salvos na conta e também no celular
+  // (funciona sem internet e sincroniza quando a internet volta). Conta deste aparelho: usuário e senha locais.
+  const AUTH_KEY = STORE_KEY + ':auth', WELCOME_KEY = STORE_KEY + ':welcome', CS_KEY = STORE_KEY + ':cloudSession';
+  const CLOUD = window.CLOUD_CONFIG && window.CLOUD_CONFIG.apiKey ? window.CLOUD_CONFIG : null;
   const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
   const unhex = h => new Uint8Array((h.match(/../g) || []).map(x => parseInt(x, 16)));
   async function pwHash(pw, salt) {
@@ -3308,93 +3321,134 @@
   }
   const newSalt = () => { const a = new Uint8Array(16); (window.crypto || {}).getRandomValues ? crypto.getRandomValues(a) : a.forEach((_, i) => { a[i] = Math.random() * 256; }); return hex(a); };
   const normUser = u => String(u || '').trim().toLowerCase().replace(/\s+/g, '');
-  const locked = sp => !!sp?.login;
+  const locked = sp => !!(sp?.login || sp?.cloud);
   const hasLogins = () => spaces.list.some(locked);
+  const secOf = sp => sp.login || (sp.sec ||= {});
+  const acctUser = sp => sp.login?.user || sp.cloud?.email || sp.name;
   const unlockedIds = () => { try { return JSON.parse(sessionStorage.getItem(AUTH_KEY)) || []; } catch (e) { return []; } };
   const setUnlocked = ids => { try { sessionStorage.setItem(AUTH_KEY, JSON.stringify(ids)); } catch (e) { /* */ } };
   const isOpen = sp => !locked(sp) || unlockedIds().includes(sp.id);
   const markOpen = id => { const u = unlockedIds(); if (!u.includes(id)) u.push(id); setUnlocked(u); };
+  const cloudSession = () => { try { return localStorage.getItem(CS_KEY) || ''; } catch (e) { return ''; } };
+  const setCloudSession = uid => { try { uid ? localStorage.setItem(CS_KEY, uid) : localStorage.removeItem(CS_KEY); } catch (e) { /* */ } };
   async function makeLogin(user, pw) { const salt = newSalt(); return { user: normUser(user), salt, hash: await pwHash(pw, salt) }; }
   const checkPw = async (sp, pw) => !!sp?.login && (await pwHash(pw, sp.login.salt)) === sp.login.hash;
   const userTaken = (u, except) => spaces.list.some(x => x.login && x.login.user === normUser(u) && x.id !== except);
   function pwProblem(user, pw, pw2, except) {
     if (normUser(user).length < 3) return 'O usuário precisa ter pelo menos 3 letras';
-    if (userTaken(user, except)) return 'Já existe uma conta com esse usuário neste celular';
+    if (userTaken(user, except)) return 'Já existe uma conta com esse usuário neste aparelho';
     if (String(pw).length < 4) return 'A senha precisa ter pelo menos 4 caracteres';
     if (pw !== pw2) return 'As duas senhas não são iguais';
     return '';
   }
+  const emptyData = d => !d.txs.length && !d.banks.length && !(d.incomes || []).length && !(d.parcs || []).length && !(d.subs || []).length;
   // abre um painel sem passar pela troca normal (usado pela tela de entrada)
   function enterSpace(id, view = 'panorama') {
     if (id !== spaces.active) { try { localStorage.setItem(spaceKey(spaces.active), JSON.stringify(db)); } catch (e) { /* */ } spaces.active = id; saveSpaces(); db = load(); dataVer++; ui.bank = ''; ui.monthPick = null; slots = null; review = []; }
     applyTheme(); hideAuth(); go(view);
+    setTimeout(() => window.appNotifs?.(), 400);
   }
-  function freeSpace() {
-    let sp = spaces.list.find(x => !locked(x));
-    if (!sp) { sp = { id: uid(), name: 'Sem conta', color: SPACE_COLORS[spaces.list.length % SPACE_COLORS.length] }; spaces.list.push(sp); try { localStorage.setItem(spaceKey(sp.id), JSON.stringify(emptyDb())); } catch (e) { /* */ } saveSpaces(); }
+  // primeira conta do celular: fica com o painel que já estava em uso (com os dados dele)
+  function adoptableSpace() {
+    const cur = currentSpace();
+    if (!locked(cur)) return cur;
+    return spaces.list.find(x => !locked(x) && !emptyData(load(x.id))) || null;
+  }
+  function newSpace(name) {
+    const sp = { id: uid(), name: String(name || 'Minha conta').slice(0, 40), color: SPACE_COLORS[spaces.list.length % SPACE_COLORS.length] };
+    spaces.list.push(sp); try { localStorage.setItem(spaceKey(sp.id), JSON.stringify(emptyDb())); } catch (e) { /* */ }
     return sp;
   }
-  const welcomeSeen = () => { try { return localStorage.getItem(WELCOME_KEY) === '1'; } catch (e) { return true; } };
   const seeWelcome = () => { try { localStorage.setItem(WELCOME_KEY, '1'); } catch (e) { /* */ } };
-  const freshInstall = () => !hasLogins() && !welcomeSeen() && spaces.list.every(x => { const d = x.id === spaces.active ? db : load(x.id); return !d.txs.length && !d.banks.length && !(d.incomes || []).length; });
   const authOn = () => !$('#auth').classList.contains('hidden');
+  const hasSteps = sp => { const L = sp.login || sp.sec || {}; return !!(L.bio?.on || L.totp?.secret || L.email?.on); };
+  let authLinkTo = null; // painel que vai ganhar uma conta na nuvem (em Mais → Conta)
   function authMode(m) {
-    $('#auth-login').classList.toggle('hidden', m !== 'login');
+    const cloudOn = !!CLOUD, linking = m === 'link';
+    $('#auth-cloud').classList.toggle('hidden', !cloudOn || !['start', 'login', 'link'].includes(m));
+    $('#auth-unlock').classList.toggle('hidden', m !== 'unlock');
+    $('#auth-local').classList.toggle('hidden', !['local', 'new'].includes(m) && cloudOn);
+    $('#auth-login').classList.toggle('hidden', !(m === 'local' || (!cloudOn && ['start', 'login'].includes(m))));
     $('#auth-new').classList.toggle('hidden', m !== 'new');
-    $('#auth-create').classList.toggle('hidden', m === 'new');
-    $('#auth-sub').textContent = m === 'new' ? 'Crie sua conta: usuário e senha ficam só neste celular' : hasLogins() ? 'Entre na sua conta' : 'Bem-vindo! Como você quer começar?';
-    $('#auth-back').classList.toggle('hidden', !(m === 'new' && hasLogins()));
-    $('#auth-skip').classList.toggle('hidden', hasLogins());
+    $('#auth-create').classList.toggle('hidden', !(m === 'local' || (!cloudOn && ['start', 'login'].includes(m))));
+    $('#auth-or').classList.toggle('hidden', !cloudOn || linking || m === 'unlock');
+    $('#auth-local-open').classList.toggle('hidden', !cloudOn || !['start', 'login'].includes(m));
+    $('#auth-cloud-back').classList.toggle('hidden', !cloudOn || !['local', 'new'].includes(m));
+    $('#auth-cancel').classList.toggle('hidden', !linking);
+    $('#ac-email').classList.add('hidden'); $('#ac-email-open').classList.remove('hidden'); $('#ac-msg').textContent = '';
+    $('#auth-sub').textContent = m === 'new' ? 'Conta só deste aparelho: usuário e senha ficam aqui' : m === 'local' ? 'Conta só deste aparelho (sem internet)'
+      : linking ? 'Escolha a conta onde os dados deste painel vão ficar salvos' : m === 'unlock' ? 'Confirme que é você' : CLOUD ? 'Entre com a sua conta: seus dados ficam salvos nela' : 'Entre na sua conta';
+    $('#auth-back').classList.toggle('hidden', !(m === 'new' && spaces.list.some(x => x.login)));
     if (m === 'new') { $('#an-name').value = ''; $('#an-user').value = ''; $('#an-pw').value = ''; $('#an-pw2').value = ''; }
+    if (m === 'unlock') { const sp = currentSpace(); $('#au-name').textContent = sp.name; $('#au-mail').textContent = sp.cloud?.email || ''; }
+    authLinkTo = linking ? spaces.active : null;
   }
   function showAuth(mode) {
     closeSpaces?.();
-    authMode(mode || (hasLogins() ? 'login' : 'start'));
+    authMode(mode || 'start');
     $('#al-pw').value = ''; $('#al-msg').textContent = '';
-    const cur = currentSpace(); if (locked(cur) && !$('#al-user').value) $('#al-user').value = cur.login.user;
+    const cur = currentSpace(); if (cur.login && !$('#al-user').value) $('#al-user').value = cur.login.user;
+    if (cur.cloud && !$('#ac-mail').value) $('#ac-mail').value = cur.cloud.email || '';
     $('#auth').classList.remove('hidden'); document.documentElement.classList.add('auth-open');
   }
-  function hideAuth() { $('#auth').classList.add('hidden'); document.documentElement.classList.remove('auth-open'); $('#al-pw').value = ''; }
-  const needAuth = () => locked(currentSpace()) && !isOpen(currentSpace());
+  function hideAuth() { $('#auth').classList.add('hidden'); document.documentElement.classList.remove('auth-open'); $('#al-pw').value = ''; $('#ac-pw').value = ''; authLinkTo = null; }
+  // o que mostrar ao abrir o app
+  function bootMode() {
+    const sp = currentSpace();
+    if (sp.cloud) { if (cloudSession() === sp.cloud.uid) { if (isOpen(sp)) return null; if (hasSteps(sp)) return 'unlock'; markOpen(sp.id); return null; } return 'login'; }
+    if (sp.login) return isOpen(sp) ? null : CLOUD ? 'local' : 'login';
+    return 'start'; // sem conta: entrar é obrigatório
+  }
+  const needAuth = () => !!bootMode();
+  // depois de entrar num painel vazio: como começar
+  async function firstSteps() {
+    if (!emptyData(db)) return;
+    const fk = spaceKey(spaces.active) + ':first';
+    try { if (localStorage.getItem(fk)) return; localStorage.setItem(fk, '1'); } catch (e) {}
+    const ch = await new Promise(res => openPicker('Como você quer começar?', (body, done) => {
+      body.innerHTML = `<button type="button" class="restore-opt" data-m="fatura"><b>Enviar uma fatura ou extrato</b><small>PDF, OFX, CSV ou Excel do banco</small></button>
+        <label class="restore-opt"><input type="file" class="hidden" id="first-backup"><b>Restaurar um backup antigo</b><small>Arquivo salvo pelo app</small></label>
+        <button type="button" class="restore-opt" data-m="zero"><b>Começar do zero</b><small>Registre os gastos pelo botão +</small></button>`;
+      body.querySelector('#first-backup').addEventListener('change', ev => { const f = ev.target.files[0]; if (f) done(f); });
+      body.onclick = ev => { const b = ev.target.closest('[data-m]'); if (b) done(b.dataset.m); };
+    }).then(res));
+    if (ch === 'fatura') { go('importar'); toast('Escolha o banco e o arquivo da fatura'); }
+    if (ch instanceof File) { const d = parseBackup(await ch.text().catch(() => '')); if (!d) { toast('Esse arquivo não é um backup do app'); return; } await restoreBackup(d, { forceMerge: true, into: spaces.active }); cloudDirty(); }
+  }
+  // ---- conta deste aparelho ----
   $('#auth-login').addEventListener('submit', async e => {
     e.preventDefault();
     const u = normUser($('#al-user').value), pw = $('#al-pw').value, sp = spaces.list.find(x => x.login?.user === u);
     if (!u || !pw) { $('#al-msg').textContent = 'Digite o usuário e a senha'; return; }
     if (!sp || !(await checkPw(sp, pw))) { $('#al-msg').textContent = 'Usuário ou senha incorretos'; $('#al-pw').value = ''; $('#al-pw').focus(); return; }
     if (!(await verifySteps(sp))) { $('#al-msg').textContent = 'Verificação não concluída. Tente de novo.'; $('#al-pw').value = ''; return; }
-    setUnlocked([sp.id]); seeWelcome(); enterSpace(sp.id); toast(`Olá! Conta “${sp.name}” aberta`);
+    setUnlocked([sp.id]); seeWelcome(); enterSpace(sp.id); toast(`Olá! Conta “${sp.name}” aberta`); firstSteps();
   });
   $('#auth-new').addEventListener('submit', async e => {
     e.preventDefault();
     const name = $('#an-name').value.trim() || $('#an-user').value.trim(), user = $('#an-user').value, pw = $('#an-pw').value;
     const bad = pwProblem(user, pw, $('#an-pw2').value); if (bad) { toast(bad); return; }
-    // primeira conta num celular sem nada: usa o painel vazio que já existe
-    const cur = currentSpace(), reuse = !hasLogins() && !locked(cur) && !db.txs.length && !db.banks.length && !(db.incomes || []).length;
-    const sp = reuse ? cur : { id: uid(), color: SPACE_COLORS[spaces.list.length % SPACE_COLORS.length] };
+    const sp = adoptableSpace() || newSpace(name);
     sp.name = name.slice(0, 40); sp.login = await makeLogin(user, pw);
-    if (!reuse) { spaces.list.push(sp); try { localStorage.setItem(spaceKey(sp.id), JSON.stringify(emptyDb())); } catch (err) { /* */ } }
     saveSpaces(); setUnlocked([sp.id]); seeWelcome(); enterSpace(sp.id); save();
-    toast(`Conta criada. Entre com “${sp.login.user}” e sua senha`);
+    toast(`Conta criada. Entre com “${sp.login.user}” e sua senha`); firstSteps();
   });
   $('#auth-create').addEventListener('click', () => authMode('new'));
-  $('#auth-back').addEventListener('click', () => authMode('login'));
-  $('#auth-skip').addEventListener('click', () => { seeWelcome(); enterSpace(freeSpace().id); });
-  $('#auth-fatura').addEventListener('click', () => { seeWelcome(); enterSpace(freeSpace().id, 'importar'); toast('Escolha o banco e o arquivo da fatura'); });
-  $('#auth-restore').addEventListener('change', async e => {
-    const f = e.target.files[0]; if (!f) return; e.target.value = '';
-    const d = parseBackup(await f.text().catch(() => ''));
-    if (!d) { toast('Esse arquivo não é um backup do app'); return; }
-    seeWelcome();
-    if (!hasLogins()) { hideAuth(); return restoreBackup(d); }
-    await restoreBackup(d, { forceMerge: true }); // com contas no celular, o backup só acrescenta: nunca apaga uma conta
-    if (needAuth()) showAuth('login'); else hideAuth();
+  $('#auth-back').addEventListener('click', () => authMode('local'));
+  $('#auth-local-open').addEventListener('click', () => authMode(spaces.list.some(x => x.login) ? 'local' : 'new'));
+  $('#auth-cloud-back').addEventListener('click', () => authMode('start'));
+  $('#auth-cancel').addEventListener('click', () => hideAuth());
+  $('#au-go').addEventListener('click', async () => {
+    const sp = currentSpace(); if (!(await verifySteps(sp))) { toast('Verificação não concluída'); return; }
+    markOpen(sp.id); hideAuth(); render();
   });
+  $('#au-other').addEventListener('click', () => authMode('login'));
   $('#auth-forgot').addEventListener('click', async () => {
     const u = normUser($('#al-user').value), sp = spaces.list.find(x => x.login?.user === u);
     const ch = await new Promise(res => openPicker('Esqueci a senha', (body, done) => {
-      body.innerHTML = `<p class="restore-q">A senha fica só neste celular e não dá para recuperá-la. Você pode:</p>
-        <label class="restore-opt"><input type="file" class="hidden" id="forgot-file"><b>Abrir um arquivo de backup</b><small>Os dados do backup entram como um painel novo, sem senha. Depois você cria um login novo para ele em Mais.</small></label>
-        ${sp ? `<button type="button" class="restore-opt danger" data-m="del"><b>Apagar a conta “${esc(sp.name)}”</b><small>Apaga deste celular os dados dessa conta. Não dá para desfazer.</small></button>` : `<p class="restore-q">Para apagar uma conta, digite o usuário dela antes de tocar em “Esqueci a senha”.</p>`}`;
+      body.innerHTML = `<p class="restore-q">A senha da conta deste aparelho não dá para recuperar. Você pode:</p>
+        <label class="restore-opt"><input type="file" class="hidden" id="forgot-file"><b>Abrir um arquivo de backup</b><small>Os dados do backup entram como um painel novo, sem senha. Depois você cria uma conta para ele em Mais.</small></label>
+        ${sp ? `<button type="button" class="restore-opt danger" data-m="del"><b>Apagar a conta “${esc(sp.name)}”</b><small>Apaga deste aparelho os dados dessa conta. Não dá para desfazer.</small></button>` : `<p class="restore-q">Para apagar uma conta, digite o usuário dela antes de tocar em “Esqueci a senha”.</p>`}`;
       body.querySelector('#forgot-file').addEventListener('change', ev => { const f = ev.target.files[0]; if (f) done(f); });
       body.onclick = ev => { const b = ev.target.closest('[data-m]'); if (b) done(b.dataset.m); };
     }).then(res));
@@ -3404,46 +3458,251 @@
       const before = new Set(spaces.list.map(x => x.id));
       await restoreBackup(d, { forceMerge: true, asNew: true });
       const nw = spaces.list.find(x => !before.has(x.id));
-      if (nw) { seeWelcome(); enterSpace(nw.id); }
+      if (nw) { seeWelcome(); markOpen(nw.id); enterSpace(nw.id); toast('Crie uma conta para este painel em Mais → Conta'); }
       return;
     }
     if (ch === 'del' && sp) {
-      if (!(await ask({ title: `Apagar a conta “${sp.name}”?`, text: 'Todos os lançamentos, contas, rendas e investimentos dela serão apagados deste celular. Os arquivos de backup já salvos continuam onde estão.', ok: 'Apagar conta', danger: true }))) return;
+      if (!(await ask({ title: `Apagar a conta “${sp.name}”?`, text: 'Todos os lançamentos, contas, rendas e investimentos dela serão apagados deste aparelho. Os arquivos de backup já salvos continuam onde estão.', ok: 'Apagar conta', danger: true }))) return;
       try { localStorage.removeItem(spaceKey(sp.id)); prefKeys(sp.id).forEach(k => localStorage.removeItem(k)); localStorage.removeItem(themeKey(sp.id)); } catch (e) { /* */ }
       spaces.list = spaces.list.filter(x => x.id !== sp.id);
       if (!spaces.list.length) spaces.list.push({ id: 'main', name: 'Meu painel', color: SPACE_COLORS[0] });
-      if (spaces.active === sp.id) { spaces.active = (spaces.list.find(x => !locked(x)) || spaces.list[0]).id; db = load(); dataVer++; }
+      if (spaces.active === sp.id) { spaces.active = spaces.list[0].id; db = load(); dataVer++; }
       saveSpaces(); stashNow?.(); $('#al-user').value = ''; toast('Conta apagada');
-      showAuth(hasLogins() ? 'login' : 'start');
+      showAuth(bootMode() || 'start');
     }
   });
   $$('#auth .pw-eye').forEach(b => b.addEventListener('click', () => { const i = b.previousElementSibling; i.type = i.type === 'password' ? 'text' : 'password'; b.classList.toggle('on', i.type === 'text'); }));
-  // ao voltar para o app depois de 5 minutos fora, pede a senha de novo
+  // ao voltar para o app depois de 5 minutos fora, pede a senha (ou as etapas de segurança) de novo
   let hiddenAt = 0;
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { hiddenAt = Date.now(); return; }
-    if (hiddenAt && Date.now() - hiddenAt > 5 * 60000 && locked(currentSpace())) { setUnlocked([]); showAuth('login'); }
-    hiddenAt = 0;
+    if (document.hidden) { hiddenAt = Date.now(); cloudPushSoon(0); return; }
+    const sp = currentSpace();
+    if (hiddenAt && Date.now() - hiddenAt > 5 * 60000 && (sp.login || (sp.cloud && hasSteps(sp)))) { setUnlocked([]); showAuth(bootMode() || 'login'); }
+    hiddenAt = 0; cloudPull();
   });
-  // cartão “Conta e senha” em Mais
+
+  /* ---------- nuvem (Firebase): login e sincronização ---------- */
+  let fb = null, cloudUser = null, cloudReady = null, unsubMeta = null;
+  const CHUNK = 250000; // pedaços de texto bem abaixo do limite de 1 MB por documento
+  const syncKey = id => `${spaceKey(id)}:sync`;
+  const syncSt = id => { try { return JSON.parse(localStorage.getItem(syncKey(id))) || {}; } catch (e) { return {}; } };
+  const setSync = (id, st) => { try { localStorage.setItem(syncKey(id), JSON.stringify(st)); } catch (e) { /* */ } };
+  function loadScriptOnce(src) {
+    return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('script')); document.head.append(s); });
+  }
+  function cloudInit() {
+    if (!CLOUD) return Promise.resolve(null);
+    return cloudReady ||= (window.FB ? Promise.resolve() : loadScriptOnce('vendor/firebase.min.js')).then(() => {
+      const app = FB.initializeApp(CLOUD);
+      const auth = FB.initializeAuth(app, { persistence: [FB.indexedDBLocalPersistence, FB.browserLocalPersistence], popupRedirectResolver: FB.browserPopupRedirectResolver });
+      const store = FB.initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
+      if (CLOUD.emulator) { FB.connectAuthEmulator(auth, CLOUD.emulator.auth || 'http://127.0.0.1:9099', { disableWarnings: true }); FB.connectFirestoreEmulator(store, '127.0.0.1', CLOUD.emulator.firestore || 8085); }
+      fb = { app, auth, store };
+      FB.getRedirectResult(auth).then(r => { if (r?.user) cloudSignedIn(r.user); }).catch(e => authErr(e));
+      FB.onAuthStateChanged(auth, u => {
+        cloudUser = u;
+        const sp = currentSpace();
+        if (u && sp.cloud?.uid === u.uid) { watchMeta(sp); cloudPull(); } else { unsubMeta?.(); unsubMeta = null; }
+        renderAcctIfOpen();
+      });
+      return fb;
+    }).catch(e => { cloudReady = null; throw e; });
+  }
+  const renderAcctIfOpen = () => { if (ui.view === 'ajustes') renderAcct(); };
+  const AUTH_MSG = { 'auth/invalid-credential': 'E-mail ou senha incorretos', 'auth/wrong-password': 'E-mail ou senha incorretos', 'auth/user-not-found': 'Não existe conta com esse e-mail. Toque em “Criar conta”.',
+    'auth/email-already-in-use': 'Esse e-mail já tem conta. Toque em “Entrar”.', 'auth/weak-password': 'A senha precisa ter pelo menos 6 caracteres', 'auth/invalid-email': 'E-mail inválido',
+    'auth/network-request-failed': 'Sem internet. Para entrar pela primeira vez, conecte-se.', 'auth/popup-closed-by-user': 'Login cancelado', 'auth/cancelled-popup-request': 'Login cancelado',
+    'auth/too-many-requests': 'Muitas tentativas. Espere um pouco e tente de novo.', 'auth/unauthorized-domain': 'Este endereço ainda não foi autorizado no Firebase (veja o guia).',
+    'auth/operation-not-allowed': 'Esse tipo de login ainda não foi ligado no Firebase (veja o guia).', 'auth/account-exists-with-different-credential': 'Esse e-mail já entra por outro jeito (Google ou e-mail e senha).' };
+  function authErr(e) { const m = AUTH_MSG[e?.code] || (e?.message ? `Não consegui entrar (${e.code || e.message})` : 'Não consegui entrar'); $('#ac-msg').textContent = m; toast(m); }
+  const busy = on => $('#auth').classList.toggle('busy', on);
+  async function signInWith(kind) {
+    $('#ac-msg').textContent = '';
+    if (!navigator.onLine) { authErr({ code: 'auth/network-request-failed' }); return; }
+    busy(true);
+    try {
+      await cloudInit();
+      if (kind === 'google' && window.Android?.googleSignIn) { // no APK o Google não permite login dentro do app: usa a conta do próprio Android
+        const tok = await new Promise(res => { const id = uid(); googleWaits[id] = res; window.Android.googleSignIn(CLOUD.googleWebClientId || '', id); });
+        if (!tok?.token) { if (tok?.err) toast(tok.err); return; }
+        const r = await FB.signInWithCredential(fb.auth, FB.GoogleAuthProvider.credential(tok.token)); await cloudSignedIn(r.user); return;
+      }
+      const prov = kind === 'google' ? new FB.GoogleAuthProvider() : new FB.OAuthProvider('microsoft.com');
+      prov.setCustomParameters({ prompt: 'select_account' });
+      if (IS_STANDALONE && IS_IOS) { await FB.signInWithRedirect(fb.auth, prov); return; }
+      try { const r = await FB.signInWithPopup(fb.auth, prov); await cloudSignedIn(r.user); }
+      catch (e) { if (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment') await FB.signInWithRedirect(fb.auth, prov); else throw e; }
+    } catch (e) { authErr(e); } finally { busy(false); }
+  }
+  const googleWaits = {};
+  window.onGoogle = (id, token, err) => { const f = googleWaits[id]; delete googleWaits[id]; if (f) f({ token, err }); };
+  async function emailAuth(mode) {
+    const mail = $('#ac-mail').value.trim(), pw = $('#ac-pw').value;
+    if (!validEmail(mail)) { authErr({ code: 'auth/invalid-email' }); return; }
+    if (mode === 'reset') {
+      busy(true);
+      try { await cloudInit(); await FB.sendPasswordResetEmail(fb.auth, mail); toast('Enviamos um e-mail para você criar uma senha nova'); $('#ac-msg').textContent = `Veja a caixa de entrada (e o spam) de ${mail}.`; }
+      catch (e) { authErr(e); } finally { busy(false); }
+      return;
+    }
+    if (pw.length < 6) { authErr({ code: 'auth/weak-password' }); return; }
+    if (!navigator.onLine) { authErr({ code: 'auth/network-request-failed' }); return; }
+    busy(true);
+    try {
+      await cloudInit();
+      if (mode === 'new') {
+        const r = await FB.createUserWithEmailAndPassword(fb.auth, mail, pw);
+        const nm = $('#ac-name').value.trim(); if (nm) await FB.updateProfile(r.user, { displayName: nm }).catch(() => {});
+        FB.sendEmailVerification(r.user).catch(() => {});
+        await cloudSignedIn(r.user, nm);
+      } else { const r = await FB.signInWithEmailAndPassword(fb.auth, mail, pw); await cloudSignedIn(r.user); }
+    } catch (e) { authErr(e); } finally { busy(false); }
+  }
+  // entrou na nuvem: abre (ou cria) o painel dessa conta e traz os dados
+  async function cloudSignedIn(u, nm) {
+    const provider = u.providerData?.[0]?.providerId || 'password';
+    let sp = spaces.list.find(x => x.cloud?.uid === u.uid);
+    const linkTo = authLinkTo && spaces.list.find(x => x.id === authLinkTo);
+    if (!sp && linkTo && !linkTo.cloud) { sp = linkTo; if (sp.login) { const { user, salt, hash, ...steps } = sp.login; sp.sec = steps; delete sp.login; } }
+    if (!sp) { sp = adoptableSpace() || newSpace(nm || u.displayName || u.email?.split('@')[0]); if (!sp.cloud && (sp.name === 'Meu painel' || !sp.name)) sp.name = (nm || u.displayName || u.email?.split('@')[0] || 'Minha conta').slice(0, 40); }
+    sp.cloud = { uid: u.uid, email: u.email || '', provider };
+    saveSpaces(); setCloudSession(u.uid); cloudUser = u;
+    if (hasSteps(sp) && !(await verifySteps(sp))) { toast('Verificação não concluída'); await FB.signOut(fb.auth).catch(() => {}); setCloudSession(''); return; }
+    seeWelcome(); markOpen(sp.id); enterSpace(sp.id);
+    toast(`Olá${u.displayName ? ', ' + u.displayName.split(' ')[0] : ''}! Buscando seus dados…`);
+    await cloudPull(true);
+    watchMeta(sp);
+    firstSteps();
+  }
+  $('#ac-google').addEventListener('click', () => signInWith('google'));
+  $('#ac-ms').addEventListener('click', () => signInWith('microsoft'));
+  $('#ac-email-open').addEventListener('click', () => { $('#ac-email').classList.remove('hidden'); $('#ac-email-open').classList.add('hidden'); setTimeout(() => $('#ac-mail').focus(), 60); });
+  $('#ac-email').addEventListener('submit', e => { e.preventDefault(); emailAuth('in'); });
+  $('#ac-new').addEventListener('click', () => { const on = $('#ac-name-l').classList.contains('hidden'); if (on) { $('#ac-name-l').classList.remove('hidden'); $('#ac-new').textContent = 'Criar conta com este e-mail'; $('#ac-name').focus(); return; } emailAuth('new'); });
+  $('#ac-reset').addEventListener('click', () => emailAuth('reset'));
+  // ---- sincronização: o celular guarda tudo; a nuvem recebe uma cópia sempre que algo muda ----
+  function cloudPayload(id) {
+    const d = id === spaces.active ? db : load(id);
+    return JSON.stringify({ data: d, theme: readTheme(id), prefs: Object.fromEntries(prefKeys(id).map(k => { try { return [k.slice(spaceKey(id).length), localStorage.getItem(k)]; } catch (e) { return [k, null]; } }).filter(([, v]) => v != null)) });
+  }
+  let pushT = 0, syncing = false;
+  function cloudDirty() {
+    const sp = currentSpace(); if (!sp?.cloud) return;
+    const st = syncSt(sp.id); if (!st.dirty) { st.dirty = true; setSync(sp.id, st); }
+    cloudPushSoon(4000);
+  }
+  function cloudPushSoon(ms) { clearTimeout(pushT); pushT = setTimeout(() => cloudPush(), ms); }
+  const withTimeout = (p, ms = 20000) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+  const cloudOk = sp => !!(sp?.cloud && fb && cloudUser && cloudUser.uid === sp.cloud.uid && navigator.onLine);
+  async function readCloud(uidv) {
+    const meta = await withTimeout(FB.getDoc(FB.doc(fb.store, 'users', uidv)));
+    if (!meta.exists()) return { meta: null };
+    const m = meta.data(), parts = [];
+    for (let i = 0; i < (m.chunks || 0); i++) { const c = await withTimeout(FB.getDoc(FB.doc(fb.store, 'users', uidv, 'chunks', String(i)))); parts.push(c.exists() ? c.data().d : ''); }
+    return { meta: m, payload: parts.join('') };
+  }
+  async function writeCloud(sp, text) {
+    const n = Math.max(1, Math.ceil(text.length / CHUNK)), at = Date.now(), uidv = sp.cloud.uid;
+    const old = (await withTimeout(FB.getDoc(FB.doc(fb.store, 'users', uidv)))).data()?.chunks || 0;
+    const b = FB.writeBatch(fb.store);
+    for (let i = 0; i < n; i++) b.set(FB.doc(fb.store, 'users', uidv, 'chunks', String(i)), { d: text.slice(i * CHUNK, (i + 1) * CHUNK) });
+    for (let i = n; i < old; i++) b.delete(FB.doc(fb.store, 'users', uidv, 'chunks', String(i)));
+    b.set(FB.doc(fb.store, 'users', uidv), { v: 1, chunks: n, updatedAt: at, size: text.length, name: sp.name, device: DEVICE_ID, app: 'financas-martins' });
+    await withTimeout(b.commit(), 30000);
+    return at;
+  }
+  function applyCloud(sp, payload) {
+    let p; try { p = JSON.parse(payload); } catch (e) { return false; }
+    if (!p?.data) return false;
+    try { localStorage.setItem(spaceKey(sp.id), JSON.stringify(migrate(p.data))); } catch (e) { /* */ }
+    if (p.theme) writeTheme(sp.id, p.theme);
+    for (const [k, v] of Object.entries(p.prefs || {})) { try { localStorage.setItem(spaceKey(sp.id) + k, v); } catch (e) { /* */ } }
+    if (sp.id === spaces.active) { db = load(); dataVer++; slots = null; applyTheme(); }
+    return true;
+  }
+  async function cloudPull(first) {
+    const sp = currentSpace(); if (!cloudOk(sp) || syncing) return;
+    syncing = true;
+    try {
+      const st = syncSt(sp.id), { meta, payload } = await readCloud(sp.cloud.uid);
+      if (!meta) { st.dirty = true; setSync(sp.id, st); syncing = false; return cloudPush(); } // conta nova: sobe o que o celular tem
+      if (first && meta.name && meta.name !== sp.name) { sp.name = meta.name; saveSpaces(); renderTop?.(); }
+      if (meta.updatedAt === st.at) { syncing = false; if (st.dirty) return cloudPush(); return; }
+      if (st.dirty || (first && st.at == null && !emptyData(sp.id === spaces.active ? db : load(sp.id)))) {
+        // mudou nos dois lugares: junta (nada é perdido) e sobe o resultado
+        let p; try { p = JSON.parse(payload); } catch (e) { p = null; }
+        if (p?.data) { const local = sp.id === spaces.active ? db : load(sp.id); const merged = migrate(p.data); mergeData(merged, local); p.data = merged; applyCloud(sp, JSON.stringify(p)); }
+        st.at = meta.updatedAt; st.dirty = true; setSync(sp.id, st); syncing = false; render(); return cloudPush();
+      }
+      if (applyCloud(sp, payload)) { st.at = meta.updatedAt; st.dirty = false; st.last = Date.now(); setSync(sp.id, st); render(); if (!first) toast('Atualizado com o que foi feito em outro aparelho'); }
+    } catch (e) { /* sem internet: tenta de novo depois */ } finally { syncing = false; renderAcctIfOpen(); }
+  }
+  async function cloudPush() {
+    const sp = currentSpace(); if (!cloudOk(sp) || syncing) return;
+    const st = syncSt(sp.id); if (!st.dirty) return;
+    syncing = true;
+    try {
+      const meta = (await withTimeout(FB.getDoc(FB.doc(fb.store, 'users', sp.cloud.uid)))).data();
+      if (meta && st.at != null && meta.updatedAt !== st.at) { syncing = false; return cloudPull(); } // outro aparelho salvou antes: junta primeiro
+      const at = await writeCloud(sp, cloudPayload(sp.id));
+      Object.assign(st, { at, dirty: false, last: Date.now() }); setSync(sp.id, st);
+      await pushPhotos(sp);
+    } catch (e) { /* sem internet: fica marcado e sobe quando voltar */ } finally { syncing = false; renderAcctIfOpen(); }
+  }
+  function watchMeta(sp) {
+    unsubMeta?.(); unsubMeta = null;
+    if (!cloudOk(sp)) return;
+    unsubMeta = FB.onSnapshot(FB.doc(fb.store, 'users', sp.cloud.uid), s => { const m = s.data(); if (m && m.updatedAt !== syncSt(sp.id).at && m.device !== DEVICE_ID) cloudPull(); }, () => {});
+  }
+  window.addEventListener('online', () => { cloudPull(); });
+  const DEVICE_ID = (() => { try { let d = localStorage.getItem(STORE_KEY + ':device'); if (!d) { d = uid(); localStorage.setItem(STORE_KEY + ':device', d); } return d; } catch (e) { return 'x'; } })();
+  async function cloudSignOut() {
+    save(); await cloudPush().catch(() => {});
+    unsubMeta?.(); unsubMeta = null;
+    try { if (fb) await FB.signOut(fb.auth); } catch (e) { /* */ }
+    setCloudSession(''); cloudUser = null; setUnlocked([]); showAuth('start');
+  }
+  function syncText(sp) {
+    const st = syncSt(sp.id);
+    if (!navigator.onLine) return st.dirty ? 'Sem internet: o que você fizer fica no celular e sobe quando a internet voltar' : 'Sem internet agora · tudo salvo no celular';
+    if (!cloudUser || cloudUser.uid !== sp.cloud.uid) return 'Conectando à sua conta…';
+    if (st.dirty) return 'Salvando na nuvem…';
+    return st.last ? `Tudo salvo na nuvem · ${fmtWhen(new Date(st.last).toISOString())}` : 'Tudo salvo na nuvem';
+  }
+
+  // cartão “Conta” em Mais
   function renderAcct() {
     const sp = currentSpace(), el = $('#acct-body'); if (!el) return;
-    el.innerHTML = locked(sp)
-      ? `<div class="acct-who"><span class="space-av" style="background:${sp.color}">${esc(sp.name.trim()[0]?.toUpperCase() || '?')}</span><span class="grow"><b>${esc(sp.name)}</b><small>Usuário: ${esc(sp.login.user)} · senha${stepsOf(sp).length ? ' + ' + stepsOf(sp).join(' + ') : ''}</small></span></div>
+    const av = `<span class="space-av" style="background:${sp.color}">${esc(sp.name.trim()[0]?.toUpperCase() || '?')}</span>`;
+    const provName = { 'google.com': 'Google', 'microsoft.com': 'Microsoft', password: 'e-mail e senha' };
+    if (sp.cloud) {
+      el.innerHTML = `<div class="acct-who">${av}<span class="grow"><b>${esc(sp.name)}</b><small>${esc(sp.cloud.email)} · ${provName[sp.cloud.provider] || 'conta'}</small></span></div>
+        <div class="sync-box"><span class="sync-dot ${syncSt(sp.id).dirty || !navigator.onLine ? 'wait' : ''}"></span><span class="grow">${esc(syncText(sp))}</span><button class="link" data-acct="sync">Sincronizar</button></div>
         ${stepsHtml(sp)}
-        <div class="acct-acts"><button class="ghost small" data-acct="pw">Trocar senha</button><button class="ghost small" data-acct="off">Tirar a senha</button></div>
-        <button class="cta" data-acct="out">Sair da conta</button>`
-      : `<p class="acct-note">Este painel abre sem senha. Crie um usuário e uma senha para que só quem souber entre nele.</p>
-        <button class="cta" data-acct="new">Criar login e senha</button>`;
-    el.insertAdjacentHTML('beforeend', `<p class="restore-note">A senha fica só neste celular. O arquivo de backup leva os dados e a conta: guarde-o em lugar seguro.${hasLogins() ? ' Ao abrir o app, ele pede o usuário e a senha; depois de 5 minutos fora, pede de novo.' : ''}</p>`);
+        ${sp.cloud.provider === 'password' ? '<div class="acct-acts one"><button class="ghost small" data-acct="reset">Trocar senha (por e-mail)</button></div>' : ''}
+        <button class="cta" data-acct="out">Sair da conta</button>
+        <p class="restore-note">Seus dados ficam no celular e na sua conta. Entre com a mesma conta em outro celular ou pelo site e tudo aparece lá.</p>`;
+    } else if (sp.login) {
+      el.innerHTML = `<div class="acct-who">${av}<span class="grow"><b>${esc(sp.name)}</b><small>Usuário: ${esc(sp.login.user)} · conta só deste aparelho</small></span></div>
+        ${CLOUD ? '<button class="cta" data-acct="link">Salvar na nuvem (Google ou e-mail)</button>' : ''}
+        ${stepsHtml(sp)}
+        <div class="acct-acts"><button class="ghost small" data-acct="pw">Trocar senha</button><button class="ghost small" data-acct="out">Sair da conta</button></div>
+        <p class="restore-note">A senha fica só neste aparelho. ${CLOUD ? 'Ligando a uma conta na nuvem, os dados ficam salvos nela e aparecem em qualquer celular.' : 'Guarde o arquivo de backup em lugar seguro.'}</p>`;
+    } else {
+      el.innerHTML = `<p class="acct-note">Este painel ainda não tem conta.</p>
+        ${CLOUD ? '<button class="cta" data-acct="link">Entrar com Google ou e-mail</button>' : ''}<button class="${CLOUD ? 'ghost' : 'cta'}" data-acct="new">Criar conta só deste aparelho</button>`;
+    }
     el.querySelectorAll('[data-acct]').forEach(b => b.addEventListener('click', () => acctAction(b.dataset.acct)));
     el.querySelectorAll('[data-step]').forEach(b => b.addEventListener('click', () => toggleStep(b.dataset.step)));
   }
   const askPw = (title, text, ok = 'Continuar') => openDlg({ title, text, icon: 'lock', ok, input: { type: 'password', placeholder: 'Senha' } }).then(v => typeof v === 'string' ? v : null);
   async function acctAction(a) {
     const sp = currentSpace();
-    if (a === 'out') { save(); setUnlocked([]); showAuth('login'); return; }
+    if (a === 'out') { if (sp.cloud) return cloudSignOut(); save(); setUnlocked([]); showAuth(CLOUD ? 'start' : 'login'); return; }
     if (a === 'mail') { if (await configMail()) renderAcct(); return; }
+    if (a === 'sync') { if (!navigator.onLine) { toast('Sem internet agora'); return; } toast('Sincronizando…'); await cloudInit().catch(() => {}); const st = syncSt(sp.id); st.dirty = true; setSync(sp.id, st); await cloudPull(); renderAcct(); return; }
+    if (a === 'reset') { await cloudInit(); try { await FB.sendPasswordResetEmail(fb.auth, sp.cloud.email); toast(`Enviamos um e-mail para ${sp.cloud.email} trocar a senha`); } catch (e) { authErr(e); } return; }
+    if (a === 'link') { showAuth('link'); return; }
     if (a === 'new' || a === 'pw') {
       if (a === 'pw') { const cur = await askPw('Senha atual', `Digite a senha atual de “${sp.login.user}”.`); if (cur == null) return; if (!(await checkPw(sp, cur))) { toast('Senha incorreta'); return; } }
       const user = a === 'pw' ? sp.login.user : await askText({ title: 'Escolha um usuário', text: 'É com ele que você entra. Sem espaços, pelo menos 3 letras.', icon: 'user', ok: 'Próximo', input: { value: normUser(sp.name), placeholder: 'ex.: felipe' } });
@@ -3452,13 +3711,9 @@
       const pw = await askPw(a === 'pw' ? 'Nova senha' : 'Crie uma senha', 'Pelo menos 4 caracteres.', 'Próximo'); if (pw == null) return;
       const pw2 = await askPw('Repita a senha', 'Digite a mesma senha de novo.', 'Salvar'); if (pw2 == null) return;
       const bad = pwProblem(user, pw, pw2, sp.id); if (bad) { toast(bad); return; }
-      sp.login = await makeLogin(user, pw); saveSpaces(); markOpen(sp.id); seeWelcome(); save();
-      toast(a === 'pw' ? 'Senha trocada' : `Login criado: entre com “${sp.login.user}” e sua senha`); renderAcct(); return;
-    }
-    if (a === 'off') {
-      const cur = await askPw('Tirar a senha?', `Digite a senha de “${sp.login.user}”. Depois disso, este painel abre sem pedir senha.`, 'Tirar a senha'); if (cur == null) return;
-      if (!(await checkPw(sp, cur))) { toast('Senha incorreta'); return; }
-      delete sp.login; saveSpaces(); save(); toast('Este painel abre sem senha agora'); renderAcct();
+      const keep = sp.login ? (({ user: _u, salt: _s, hash: _h, ...st }) => st)(sp.login) : {};
+      sp.login = { ...keep, ...(await makeLogin(user, pw)) }; saveSpaces(); markOpen(sp.id); seeWelcome(); save();
+      toast(a === 'pw' ? 'Senha trocada' : `Conta criada: entre com “${sp.login.user}” e sua senha`); renderAcct();
     }
   }
 
@@ -3483,10 +3738,10 @@
     const k = await bioKind();
     if (k === 'unenrolled') { toast('Cadastre uma digital ou o rosto nas configurações do celular primeiro'); return null; }
     if (!k) { toast('Este aparelho não tem biometria disponível'); return null; }
-    if (k === 'android') { const r = await androidBio('Ativar biometria', `Conta ${sp.login.user}`); return r.ok ? { on: true } : (r.msg && toast(r.msg), null); }
+    if (k === 'android') { const r = await androidBio('Ativar biometria', `Conta ${acctUser(sp)}`); return r.ok ? { on: true } : (r.msg && toast(r.msg), null); }
     try {
       const c = await navigator.credentials.create({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), rp: { name: 'Finanças Martins' },
-        user: { id: crypto.getRandomValues(new Uint8Array(16)), name: sp.login.user, displayName: sp.name },
+        user: { id: crypto.getRandomValues(new Uint8Array(16)), name: acctUser(sp), displayName: sp.name },
         pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
         authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' }, timeout: 60000 } });
       return { on: true, cred: b64(c.rawId) };
@@ -3495,9 +3750,9 @@
   async function bioCheck(sp) {
     const k = await bioKind();
     if (!k || k === 'unenrolled') return 'skip'; // aparelho sem biometria: valem as outras etapas
-    if (k === 'android') { const r = await androidBio('Confirme que é você', `Entrar na conta ${sp.login.user}`); return r.ok; }
-    if (!sp.login.bio.cred) return 'skip';
-    try { await navigator.credentials.get({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), allowCredentials: [{ type: 'public-key', id: unb64(sp.login.bio.cred) }], userVerification: 'required', timeout: 60000 } }); return true; }
+    if (k === 'android') { const r = await androidBio('Confirme que é você', `Entrar na conta ${acctUser(sp)}`); return r.ok; }
+    if (!secOf(sp).bio?.cred) return 'skip';
+    try { await navigator.credentials.get({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), allowCredentials: [{ type: 'public-key', id: unb64(secOf(sp).bio.cred) }], userVerification: 'required', timeout: 60000 } }); return true; }
     catch (e) { return false; }
   }
   // verificação em 2 passos: código de 6 números que muda a cada 30 s (Google Authenticator, Microsoft Authenticator…)
@@ -3516,7 +3771,7 @@
     for (const d of [0, -1, 1]) if ((await totpAt(secret, now + d)) === code) return true;
     return false;
   }
-  const otpUri = (sp, secret) => `otpauth://totp/${encodeURIComponent('Finanças Martins:' + sp.login.user)}?secret=${secret}&issuer=${encodeURIComponent('Finanças Martins')}&digits=6&period=30`;
+  const otpUri = (sp, secret) => `otpauth://totp/${encodeURIComponent('Finanças Martins:' + acctUser(sp))}?secret=${secret}&issuer=${encodeURIComponent('Finanças Martins')}&digits=6&period=30`;
   function qrSvg(text) {
     if (!window.qrcode) return '';
     const q = qrcode(0, 'M'); q.addData(text); q.make();
@@ -3534,7 +3789,7 @@
       f.addEventListener('submit', async e => { e.preventDefault(); if (await totpOk(secret, inp.value)) done({ secret }); else { inp.value = ''; inp.focus(); toast('Código incorreto. Use o código que está aparecendo agora no app.'); } });
     });
   }
-  // código por e-mail (pelo serviço EmailJS, configurado uma vez neste celular)
+  // código por e-mail (pelo serviço EmailJS, configurado uma vez neste aparelho)
   const MAIL_KEY = STORE_KEY + ':emailjs';
   const mailCfg = () => { try { const c = JSON.parse(localStorage.getItem(MAIL_KEY)); return c?.service && c?.template && c?.key ? c : null; } catch (e) { return null; } };
   const validEmail = e => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(e || '').trim());
@@ -3543,7 +3798,7 @@
     const c = mailCfg(); if (!c) { toast('Configure o envio de e-mail em Mais → Conta e senha'); return false; }
     try {
       const r = await fetch('https://api.emailjs.com/api/v1.0/email/send', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ service_id: c.service, template_id: c.template, user_id: c.key, template_params: { to_email: addr, email: addr, code, passcode: code, user: sp.login.user, app_name: 'Finanças Martins' } }) });
+        body: JSON.stringify({ service_id: c.service, template_id: c.template, user_id: c.key, template_params: { to_email: addr, email: addr, code, passcode: code, user: acctUser(sp), app_name: 'Finanças Martins' } }) });
       if (r.ok) return true;
       toast(`O serviço de e-mail recusou o envio (${r.status}). Confira as chaves.`); return false;
     } catch (e) { toast('Sem internet: não consegui enviar o e-mail'); return false; }
@@ -3565,7 +3820,7 @@
   }
   // roda as etapas ligadas da conta, depois da senha certa
   async function verifySteps(sp) {
-    const L = sp.login || {};
+    const L = sp.login || sp.sec || {};
     if (L.bio?.on) {
       let ok = false;
       for (let i = 0; i < 3 && !ok; i++) {
@@ -3586,11 +3841,11 @@
     if (L.email?.on && L.email.addr) { if (!(await mailRound(sp, L.email.addr, 'Código enviado por e-mail'))) return false; }
     return true;
   }
-  const stepsOf = sp => [sp.login?.bio?.on && 'biometria', sp.login?.totp?.secret && 'app autenticador', sp.login?.email?.on && 'e-mail'].filter(Boolean);
+  const stepsOf = sp => { const L = sp.login || sp.sec || {}; return [L.bio?.on && 'biometria', L.totp?.secret && 'app autenticador', L.email?.on && 'e-mail'].filter(Boolean); };
   async function configMail() {
     const c = mailCfg() || {};
     if (!(await ask({ title: 'Envio de e-mail (EmailJS)', icon: 'mail', ok: 'Continuar',
-      text: 'Para o app mandar o código, use uma conta grátis do EmailJS (emailjs.com):\n\n1. Em Email Services, conecte seu Gmail → copie o Service ID.\n2. Em Email Templates, crie um modelo: em “To Email” escreva {{to_email}} e no texto use {{code}} → copie o Template ID.\n3. Em Account, copie a Public Key.\n\nAs chaves ficam salvas só neste celular.' }))) return false;
+      text: 'Para o app mandar o código, use uma conta grátis do EmailJS (emailjs.com):\n\n1. Em Email Services, conecte seu Gmail → copie o Service ID.\n2. Em Email Templates, crie um modelo: em “To Email” escreva {{to_email}} e no texto use {{code}} → copie o Template ID.\n3. Em Account, copie a Public Key.\n\nAs chaves ficam salvas só neste aparelho.' }))) return false;
     const service = await askText({ title: 'Service ID', icon: 'mail', ok: 'Próximo', input: { value: c.service || '', placeholder: 'service_xxxxxxx' } }); if (!service) return false;
     const template = await askText({ title: 'Template ID', icon: 'mail', ok: 'Próximo', input: { value: c.template || '', placeholder: 'template_xxxxxxx' } }); if (!template) return false;
     const key = await askText({ title: 'Public Key', icon: 'mail', ok: 'Salvar', input: { value: c.key || '', placeholder: 'chave pública da conta' } }); if (!key) return false;
@@ -3598,10 +3853,13 @@
     toast('Envio de e-mail configurado'); return true;
   }
   async function toggleStep(step) {
-    const sp = currentSpace(), L = sp.login; if (!L) return;
+    const sp = currentSpace(); if (!locked(sp)) return; const L = secOf(sp);
     const on = step === 'bio' ? L.bio?.on : step === 'totp' ? !!L.totp?.secret : L.email?.on;
-    const pw = await askPw(on ? 'Desligar esta etapa?' : 'Confirme sua senha', on ? 'Digite a senha da conta para desligar.' : 'Digite a senha da conta para ligar esta etapa.', on ? 'Desligar' : 'Continuar');
-    if (pw == null) return; if (!(await checkPw(sp, pw))) { toast('Senha incorreta'); return; }
+    if (sp.login) {
+      const pw = await askPw(on ? 'Desligar esta etapa?' : 'Confirme sua senha', on ? 'Digite a senha da conta para desligar.' : 'Digite a senha da conta para ligar esta etapa.', on ? 'Desligar' : 'Continuar');
+      if (pw == null) return; if (!(await checkPw(sp, pw))) { toast('Senha incorreta'); return; }
+    } else if (hasSteps(sp)) { if (!(await verifySteps(sp))) { toast('Verificação não concluída'); return; } }
+    else if (on === undefined && !(await ask({ title: 'Ligar esta etapa?', text: 'Ela será pedida sempre que você abrir o app com esta conta.', ok: 'Ligar', icon: 'lock' }))) return;
     if (on) { if (step === 'bio') delete L.bio; else if (step === 'totp') delete L.totp; else delete L.email; saveSpaces(); save(); renderAcct(); toast('Etapa desligada'); return; }
     if (step === 'bio') { const r = await bioEnroll(sp); if (!r) return; L.bio = r; toast(`Biometria ligada: ${bioName()} ao entrar`); }
     if (step === 'totp') { const r = await totpSetup(sp); if (!r) return; L.totp = r; toast('Verificação em 2 passos ligada'); }
@@ -3615,7 +3873,7 @@
     saveSpaces(); save(); renderAcct();
   }
   function stepsHtml(sp) {
-    const L = sp.login, sw = on => `<span class="switch ${on ? 'on' : ''}" aria-hidden="true"><i></i></span>`;
+    const L = secOf(sp), sw = on => `<span class="switch ${on ? 'on' : ''}" aria-hidden="true"><i></i></span>`;
     const row = (k, ic, t, d, on) => `<button class="sec-row" data-step="${k}" role="switch" aria-checked="${!!on}"><span class="sec-ic">${svg(ic)}</span><span class="grow"><b>${t}</b><small>${d}</small></span>${sw(on)}</button>`;
     const mc = mailCfg();
     return `<div class="sec-steps"><span class="fs-lbl">Etapas de segurança ao entrar</span>
@@ -3623,6 +3881,174 @@
       ${row('totp', 'shield', 'Verificação em 2 passos', 'Código do app autenticador (Google Authenticator)', !!L.totp?.secret)}
       ${row('email', 'mail', 'Código por e-mail', L.email?.on ? `Envia para ${esc(maskEmail(L.email.addr))} · precisa de internet` : 'Envia um código para o seu e-mail · precisa de internet', L.email?.on)}
       <button class="link sec-mail" data-acct="mail">${mc ? 'Envio de e-mail configurado · alterar chaves' : 'Configurar envio de e-mail (EmailJS)'}</button></div>`;
+  }
+
+
+
+  /* =================== registro automático pelas notificações do banco (Android) =================== */
+  // O Android guarda as notificações de compra/Pix; aqui cada uma vira um lançamento (com a marca “notificação”).
+  const PKG_INST = { 'com.nu.production': 'nubank', 'br.com.intermedium': 'inter', 'com.santander.app': 'santander', 'com.itau': 'itau', 'br.com.itau': 'itau',
+    'com.bradesco': 'bradesco', 'br.com.bradesco': 'bradesco', 'br.com.bb.android': 'bb', 'br.gov.caixa': 'caixa', 'br.com.caixa': 'caixa', 'com.c6bank.app': 'c6', 'com.picpay': 'picpay',
+    'com.mercadopago.wallet': 'mercadopago', 'com.btg': 'btg', 'br.com.alelo': 'alelo', 'br.com.ticket': 'ticket', 'com.vr': 'vr', 'br.com.vr': 'vr', 'com.sodexo': 'pluxee', 'com.pluxee': 'pluxee',
+    'com.flash': 'flash', 'br.com.flash': 'flash', 'com.caju': 'caju', 'br.com.caju': 'caju', 'br.com.swile': 'swile' };
+  const NAME_INST = [['nubank', 'nubank'], ['inter', 'inter'], ['santander', 'santander'], ['itaú', 'itau'], ['itau', 'itau'], ['bradesco', 'bradesco'], ['banco do brasil', 'bb'], ['caixa', 'caixa'],
+    ['c6', 'c6'], ['picpay', 'picpay'], ['mercado pago', 'mercadopago'], ['btg', 'btg'], ['alelo', 'alelo'], ['ticket', 'ticket'], ['vr ', 'vr'], ['pluxee', 'pluxee'], ['sodexo', 'pluxee'], ['flash', 'flash'], ['caju', 'caju'], ['swile', 'swile']];
+  const NOT_SPEND = /ganhe|oferta|promo|cashback dispon|limite dispon|limite de|fatura (fechou|fechada|está|vence|dispon)|vence (hoje|amanh)|boleto dispon|empr[eé]stimo|pr[eé]-aprovad|simula|investimento rendeu|rendeu|cupom|desconto de/i;
+  function parseNotif(n) {
+    const title = String(n.title || ''), text = String(n.text || ''), all = `${title}. ${text}`.replace(/\s+/g, ' ');
+    const low = all.toLowerCase();
+    const m = all.match(/R\$\s?(-?[\d.]+,\d{2}|-?\d+(?:\.\d{2})?)/); if (!m) return null;
+    const amount = Math.abs(Parsers.parseAmount(m[1])); if (!amount || !isFinite(amount)) return null;
+    if (NOT_SPEND.test(low)) return null;
+    const isIn = /(recebe(u|ido)|recebimento|caiu na|dep[oó]sito|estorno|devolu|reembols|cr[eé]dito em conta|transfer[eê]ncia recebida|pix recebido)/.test(low) && !/compra|voc[eê] (pagou|enviou)/.test(low);
+    const isOut = /compra|aprovad|pagamento|pago|pagou|pix enviado|enviou|transfer[eê]ncia (enviada|realizada)|d[eé]bito|saque|gasto|cart[aã]o/.test(low);
+    if (!isIn && !isOut) return null;
+    // onde foi: “em LOJA”, “no LOJA”, “para PESSOA”
+    let desc = '';
+    const cut = x => x.replace(/\s+(no|com|para o|pelo|via|às|as|em \d|final|cart[aã]o|aprovad|foi|R\$).*$/i, '').replace(/[.,;:!]+$/, '').trim();
+    for (const re of [...(isIn ? [/(?:recebeu|recebid[ao]|recebimento|caiu).*?\sde\s(?!R\$)([^.,;]+)/i] : []), /(?:aprovad[ao]|realizad[ao]|compra)[^.]*?\sem\s(?!\d{1,2}\/)([^.,;]+)/i, /\s(?:no estabelecimento|na loja|no local)\s([^.,;]+)/i, /\s(?:para|pra)\s(?!o cart|a conta|sua)([^.,;]+)/i, /\sde\s([^.,;]+?)\s(?:foi|caiu)/i, /\sem\s(?!\d{1,2}\/)([A-Z0-9][^.,;]{2,})/]) {
+      const x = all.match(re); if (x) { const c = cut(x[1]); if (c && c.length >= 2 && !/^R\$/.test(c)) { desc = c; break; } }
+    }
+    if (!desc) desc = title && !/^R\$/.test(title) ? title : (isIn ? 'Entrada' : 'Gasto');
+    desc = desc.slice(0, 60);
+    if (/^pix\b/i.test(low) || /\bpix\b/.test(low)) desc = /^pix/i.test(desc) ? desc : `Pix ${isIn ? 'de' : 'para'} ${desc}`;
+    const inst = Object.entries(PKG_INST).find(([p]) => String(n.pkg || '').startsWith(p))?.[1] || NAME_INST.find(([k]) => low.includes(k) || String(n.app || '').toLowerCase().includes(k))?.[1] || null;
+    const credit = /cr[eé]dito|cart[aã]o|fatura/.test(low) && !/d[eé]bito|pix/.test(low);
+    const d = new Date(+n.at || Date.now());
+    return { amount: isIn ? amount : -amount, desc, inst, credit, date: ds(d), time: `${pad(d.getHours())}:${pad(d.getMinutes())}`, key: `${n.pkg}|${n.at}|${amount}` };
+  }
+  const notifOn = () => !!window.Android?.takeNotifs && db.autoNotif?.on !== false;
+  // lança o que chegou por notificação (roda ao abrir e ao voltar para o app)
+  window.appNotifs = function appNotifs() {
+    if (!window.Android?.takeNotifs || needAuth()) return;
+    let list = []; try { list = JSON.parse(window.Android.takeNotifs() || '[]'); } catch (e) { return; }
+    if (!list.length) return;
+    if (db.autoNotif?.on === false) return;
+    const seen = new Set(db.notifSeen || []), added = [];
+    for (const n of list) {
+      const p = parseNotif(n); if (!p || seen.has(p.key)) continue;
+      seen.add(p.key);
+      if (db.txs.some(t => t.date === p.date && Math.abs(t.amount - p.amount) < 0.005 && norm(t.desc).slice(0, 8) === norm(p.desc).slice(0, 8))) continue;
+      const accs = p.inst ? db.banks.filter(b => b.inst === p.inst) : [];
+      const acc = accs.find(b => (b.type === 'credito') === p.credit) || accs[0] || null;
+      const t = { id: uid(), date: p.date, time: p.time, amount: p.amount, desc: p.desc, cat: guessCat(p.desc, p.amount, acc?.type), bank: acc?.id || null, source: 'notif', createdAt: new Date().toISOString() };
+      const meth = acc ? methodFromBank?.(acc) : null; if (meth) t.method = meth;
+      db.txs.push(t); added.push(t);
+    }
+    db.notifSeen = [...seen].slice(-400);
+    if (!added.length) { save(); return; }
+    save(); render();
+    const tot = added.reduce((a, t) => a + Math.abs(t.amount), 0);
+    toast(added.length === 1 ? `Registrado pela notificação: ${added[0].desc} · ${fmt(Math.abs(added[0].amount))}` : `${added.length} lançamentos registrados pelas notificações · ${fmt(tot)}`);
+  };
+  function notifCardHtml() {
+    if (!window.Android?.notifStatus) return '';
+    const on = window.Android.notifStatus() === 'on', paused = db.autoNotif?.on === false;
+    return `<div class="card" id="notif-card"><div class="card-head"><div><h3>Registro automático</h3><p>Quando você paga, a notificação do banco vira um lançamento sozinha</p></div></div>
+      <div class="toggle-row"><div class="grow"><b>${on ? (paused ? 'Pausado' : 'Ligado') : 'Desligado'}</b><small>${on ? (paused ? 'O app não está lendo as notificações agora.' : 'Compras, Pix e pagamentos que aparecem nas notificações entram no app com a marca “notificação”. Confira e edite quando quiser.') : 'Para ligar, permita que o Finanças Martins leia as notificações. Só as de compra e pagamento com valor em R$ são usadas; nada sai do celular.'}</small></div>
+        <button class="switch ${on && !paused ? 'on' : ''}" id="notif-toggle" role="switch" aria-checked="${on && !paused}" aria-label="Registro automático"><i></i></button></div></div>`;
+  }
+  function bindNotifCard() {
+    $('#notif-toggle')?.addEventListener('click', async () => {
+      const on = window.Android.notifStatus() === 'on';
+      if (!on) {
+        if (!(await ask({ title: 'Ligar o registro automático', icon: 'bell', ok: 'Abrir configurações', text: 'Na tela que vai abrir, toque em “Finanças Martins” e permita o acesso às notificações. Depois volte para o app.\n\nO app só usa notificações de compra, Pix e pagamento com valor em R$. Conversas e e-mails são ignorados.' }))) return;
+        db.autoNotif = { on: true }; save(); window.Android.openNotifSettings(); return;
+      }
+      db.autoNotif = { on: db.autoNotif?.on === false }; save(); renderSettings();
+      toast(db.autoNotif.on ? 'Registro automático ligado' : 'Registro automático pausado');
+    });
+  }
+
+  /* =================== fotos dos lançamentos =================== */
+  // Cada foto é reduzida (até 1280 px, JPEG) e guardada no próprio celular; a conta na nuvem leva uma cópia.
+  const idbPh = (() => {
+    let dbp = null;
+    const open = () => (dbp ||= new Promise((res, rej) => {
+      const r = indexedDB.open('financas-photos', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('p');
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    }));
+    const run = (mode, fn) => open().then(d => new Promise((res, rej) => {
+      const t = d.transaction('p', mode); const rq = fn(t.objectStore('p'));
+      t.oncomplete = () => res(rq.result); t.onerror = () => rej(t.error);
+    }));
+    return { get: k => run('readonly', st => st.get(k)), set: (k, v) => run('readwrite', st => st.put(v, k)), del: k => run('readwrite', st => st.delete(k)), keys: () => run('readonly', st => st.getAllKeys()) };
+  })();
+  const phCache = {};
+  function shrinkPhoto(file, max = 1280, q = 0.72) {
+    return new Promise((res, rej) => {
+      const url = URL.createObjectURL(file), img = new Image();
+      img.onload = () => {
+        const k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas');
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+        res(c.toDataURL('image/jpeg', q));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('img')); };
+      img.src = url;
+    });
+  }
+  async function photoData(id) {
+    if (phCache[id]) return phCache[id];
+    let d = await idbPh.get(id).catch(() => null);
+    if (!d) d = await cloudPhoto(id).catch(() => null); // veio de outro aparelho: busca na conta
+    if (d) phCache[id] = d;
+    return d;
+  }
+  async function addPhotoFiles(files) {
+    const ids = [];
+    for (const f of [...files].slice(0, 4)) {
+      if (!/^image\//.test(f.type) && !/\.(jpe?g|png|heic|webp)$/i.test(f.name)) continue;
+      try { const d = await shrinkPhoto(f); const id = 'ph' + uid(); await idbPh.set(id, d); phCache[id] = d; ids.push(id); } catch (e) { toast('Não consegui abrir essa foto'); }
+    }
+    return ids;
+  }
+  // escolher: câmera ou galeria
+  function pickPhotos() {
+    return openPicker('Adicionar foto', (body, done) => {
+      body.innerHTML = `<label class="restore-opt"><input type="file" accept="image/*" capture="environment" class="hidden" data-ph="cam"><b>Tirar foto agora</b><small>Do que comprou, do recibo ou do lugar</small></label>
+        <label class="restore-opt"><input type="file" accept="image/*" multiple class="hidden" data-ph="gal"><b>Escolher da galeria</b><small>Até 4 fotos</small></label>`;
+      body.querySelectorAll('input[data-ph]').forEach(i => i.addEventListener('change', async ev => { const fs = ev.target.files; if (!fs?.length) return; done(await addPhotoFiles(fs)); }));
+    });
+  }
+  const thumbsHtml = (ids, rm) => ids.map(id => `<span class="ph-th" data-view="${id}"><img alt="Foto" data-src="${id}">${rm ? `<button type="button" class="ph-rm" data-rm="${id}" aria-label="Tirar foto">×</button>` : ''}</span>`).join('');
+  async function fillThumbs(root) {
+    for (const im of root.querySelectorAll('img[data-src]')) { const d = await photoData(im.dataset.src); if (d) im.src = d; else im.closest('.ph-th')?.classList.add('missing'); }
+    root.querySelectorAll('[data-view]').forEach(el => el.addEventListener('click', ev => { if (ev.target.closest('[data-rm]')) return; ev.stopPropagation(); viewPhoto(el.dataset.view); }));
+  }
+  async function viewPhoto(id) {
+    const d = await photoData(id); if (!d) { toast('Foto ainda não baixada'); return; }
+    const v = $('#ph-view'); v.querySelector('img').src = d; v.classList.remove('hidden');
+  }
+  // deixa as fotos à mão (para o backup sair na hora, sem esperar)
+  idbPh.keys().then(ks => ks.forEach(k => idbPh.get(k).then(d => { if (d) phCache[k] = d; }))).catch(() => {});
+  $('#ph-view').addEventListener('click', () => $('#ph-view').classList.add('hidden'));
+  // na janela de registrar: fotos antes de salvar
+  let sheetPhotos = [];
+  function renderSheetPhotos() {
+    const el = $('#tx-photos'); el.innerHTML = thumbsHtml(sheetPhotos, true); el.classList.toggle('hidden', !sheetPhotos.length);
+    $('#photo-add').classList.toggle('on', sheetPhotos.length > 0);
+    el.querySelectorAll('[data-rm]').forEach(b => b.addEventListener('click', ev => { ev.stopPropagation(); sheetPhotos = sheetPhotos.filter(x => x !== b.dataset.rm); renderSheetPhotos(); }));
+    fillThumbs(el);
+  }
+  $('#photo-add').addEventListener('click', async () => { const ids = await pickPhotos(); if (ids?.length) { sheetPhotos = [...sheetPhotos, ...ids].slice(0, 6); renderSheetPhotos(); } });
+  // nuvem: cada foto num documento próprio
+  async function cloudPhoto(id) {
+    const sp = currentSpace(); if (!cloudOk(sp)) return null;
+    const s = await withTimeout(FB.getDoc(FB.doc(fb.store, 'users', sp.cloud.uid, 'photos', id)), 15000);
+    const d = s.exists() ? s.data().d : null; if (d) idbPh.set(id, d).catch(() => {});
+    return d;
+  }
+  async function pushPhotos(sp) {
+    const st = syncSt(sp.id), up = new Set(st.ph || []);
+    const d = sp.id === spaces.active ? db : load(sp.id);
+    const ids = d.txs.flatMap(t => t.photos || []).filter(id => !up.has(id));
+    for (const id of ids) {
+      const data = await idbPh.get(id).catch(() => null); if (!data) continue;
+      await withTimeout(FB.setDoc(FB.doc(fb.store, 'users', sp.cloud.uid, 'photos', id), { d: data, at: Date.now() }), 30000);
+      up.add(id); st.ph = [...up]; setSync(sp.id, st);
+    }
   }
 
   /* =================== backup =================== */
@@ -3651,10 +4077,17 @@
   function buildPayload() {
     return {
       app: 'financas-martins', version: 3, exportedAt: new Date().toISOString(), active: spaces.active,
-      spaces: spaces.list.map(s => ({ id: s.id, name: s.name, color: s.color, ...(s.login ? { login: s.login } : {}), data: s.id === spaces.active ? db : load(s.id), theme: readTheme(s.id), wall: wallCache[s.id] || null,
+      spaces: spaces.list.map(s => ({ id: s.id, name: s.name, color: s.color, ...(s.login ? { login: s.login } : {}), ...(s.cloud ? { cloud: s.cloud, sec: s.sec } : {}), data: s.id === spaces.active ? db : load(s.id), theme: readTheme(s.id), wall: wallCache[s.id] || null,
         prefs: Object.fromEntries(prefKeys(s.id).map(k => { try { return [k.slice(spaceKey(s.id).length), localStorage.getItem(k)]; } catch (e) { return [k, null]; } }).filter(([, v]) => v != null)) })),
       period: ui.period,
     };
+  }
+  // fotos entram no arquivo de backup (em texto), para nada se perder
+  function withPhotos(p) {
+    const ids = new Set(p.spaces.flatMap(s => (s.data?.txs || []).flatMap(t => t.photos || [])));
+    const out = {}; for (const id of ids) if (phCache[id]) out[id] = phCache[id];
+    if (Object.keys(out).length) p.photos = out;
+    return p;
   }
   const backupName = () => `financas-backup-${todayStr()}-${nowTime().replace(':', 'h')}.json`;
   function nextAutoText() {
@@ -3665,7 +4098,7 @@
   let markOnSave = false;
   function backupNow() {
     markOnSave = !!window.Android;
-    const p = download(backupName(), JSON.stringify(backupPayload()), 'application/json');
+    const p = download(backupName(), JSON.stringify(withPhotos(backupPayload())), 'application/json');
     if (!window.Android) {
       p.then(ok => { if (ok === false) { toast('Backup cancelado'); return; } bk.last = new Date().toISOString(); saveBk(); toast('Backup salvo'); render(); });
     }
@@ -3679,7 +4112,7 @@
   function stashNow() {
     stashT = 0;
     if (!autoOn() || !sysAuto() || !totalTxs()) return;
-    try { window.Android.stashBackup(JSON.stringify(buildPayload())); } catch (e) { /* */ }
+    try { window.Android.stashBackup(JSON.stringify(withPhotos(buildPayload()))); } catch (e) { /* */ }
   }
   function syncNativeAuto() {
     try {
@@ -3693,7 +4126,7 @@
     if (sysAuto()) { try { window.Android.setAutoBackup(true); } catch (e) { /* */ } stashNow(); }
     if (!force && hoursSince(bk.lastAuto) < AUTO_H) return;
     let ok = false;
-    try { ok = window.Android.writeBackup(backupName(), JSON.stringify(backupPayload())); } catch (e) { ok = false; }
+    try { ok = window.Android.writeBackup(backupName(), JSON.stringify(withPhotos(backupPayload()))); } catch (e) { ok = false; }
     if (ok) { bk.lastAuto = bk.last = new Date().toISOString(); saveBk(); if (force) toast(`Backup salvo em “${bk.folder}”. Os próximos são automáticos, a cada ${AUTO_H} horas`); }
     else { bk.folder = null; saveBk(); if (sysAuto()) try { window.Android.setAutoBackup(false); } catch (e) { /* */ } toast('Não consegui gravar o backup na pasta. Escolha a pasta de novo em Mais.'); }
     render();
@@ -3798,39 +4231,40 @@
     return openPicker('Como restaurar?', (body, done) => {
       body.innerHTML = `<p class="restore-q">${text}</p>
         <button type="button" class="restore-opt" data-m="merge"><b>Juntar com o que já tenho</b><small>Só acrescenta o que falta (assinaturas, parcelas, lançamentos…). Nada daqui é apagado.</small></button>
-        <button type="button" class="restore-opt danger" data-m="replace"><b>Substituir tudo</b><small>Apaga o que está neste celular e deixa exatamente como no backup.</small></button>`;
+        <button type="button" class="restore-opt danger" data-m="replace"><b>Substituir tudo</b><small>Apaga o que está neste aparelho e deixa exatamente como no backup.</small></button>`;
       body.onclick = e => { const b = e.target.closest('[data-m]'); if (b) done(b.dataset.m); };
     });
   }
   async function restoreBackup(d, opt = {}) {
+    for (const [id, data] of Object.entries(d.photos || {})) { phCache[id] = data; idbPh.set(id, data).catch(() => {}); }
     if (opt.asNew && Array.isArray(d.spaces)) d = { ...d, spaces: d.spaces.map(s => ({ ...s, id: uid(), name: `${s.name} (backup)`.slice(0, 40), login: undefined })) };
     if (Array.isArray(d.spaces) && d.spaces.length) {
       const whenM = d.exportedAt ? ` de ${fmtWhen(d.exportedAt)}` : '';
       const whatM = d.spaces.map(s => `${d.spaces.length > 1 ? `• ${s.name}: ` : ''}${dataSummary(s.data).join(', ') || 'vazio'}`).join('<br>');
-      const mode = opt.forceMerge ? 'merge' : hasData() || parcs().length || subs().length ? await chooseRestoreMode(`Backup${whenM}:<br>${whatM}`) : 'replace';
+      const mode = opt.forceMerge || spaces.list.some(x => x.cloud) ? 'merge' : hasData() || parcs().length || subs().length ? await chooseRestoreMode(`Backup${whenM}:<br>${whatM}`) : 'replace';
       if (!mode) return;
       if (mode === 'merge') {
         save();
         const tot = {};
         for (const s of d.spaces) {
-          let id = spaces.list.some(x => x.id === s.id) ? s.id : null;
+          let id = opt.into || (spaces.list.some(x => x.id === s.id) ? s.id : null);
           if (!id && d.spaces.length === 1 && !opt.asNew && !opt.forceMerge) id = spaces.active;
-          if (!id) { spaces.list.push({ id: s.id, name: s.name, color: s.color || SPACE_COLORS[0], ...(s.login ? { login: s.login } : {}) }); id = s.id; }
+          if (!id) { spaces.list.push({ id: s.id, name: s.name, color: s.color || SPACE_COLORS[0], ...(s.login ? { login: s.login } : {}), ...(s.cloud ? { cloud: s.cloud, sec: s.sec } : {}) }); id = s.id; }
           const cur = id === spaces.active ? db : load(id);
           const n = mergeData(cur, s.data || {});
           for (const [k, v] of Object.entries(n)) tot[k] = (tot[k] || 0) + v;
           try { localStorage.setItem(spaceKey(id), JSON.stringify(cur)); } catch (err) { /* */ }
         }
         saveSpaces();
-        db = load(); dataVer++; slots = null;
+        db = load(); dataVer++; slots = null; try { cloudDirty(); } catch (e) { /* */ }
         toast(mergeText(tot) ? `Trouxe do backup: ${mergeText(tot)}` : 'Nada novo: tudo do backup já estava aqui'); go('panorama');
         return;
       }
       const when = d.exportedAt ? ` de ${fmtWhen(d.exportedAt)}` : '';
       const what = d.spaces.map(s => `${d.spaces.length > 1 ? `• ${s.name}: ` : ''}${dataSummary(s.data).join(', ') || 'vazio'}`).join('\n');
-      if (!(await ask({ title: 'Restaurar este backup?', text: `Backup${when}${d.spaces.length > 1 ? ` com ${d.spaces.length} painéis` : ''}:\n${what}\n\nTudo o que está neste celular agora será substituído.`, ok: 'Restaurar', danger: true, icon: 'file' }))) return;
+      if (!(await ask({ title: 'Restaurar este backup?', text: `Backup${when}${d.spaces.length > 1 ? ` com ${d.spaces.length} painéis` : ''}:\n${what}\n\nTudo o que está neste aparelho agora será substituído.`, ok: 'Restaurar', danger: true, icon: 'file' }))) return;
       for (const s of spaces.list) { try { localStorage.removeItem(spaceKey(s.id)); } catch (err) { /* */ } }
-      spaces = { active: d.spaces.some(s => s.id === d.active) ? d.active : d.spaces[0].id, list: d.spaces.map(s => ({ id: s.id, name: s.name, color: s.color || SPACE_COLORS[0], ...(s.login ? { login: s.login } : {}) })) };
+      spaces = { active: d.spaces.some(s => s.id === d.active) ? d.active : d.spaces[0].id, list: d.spaces.map(s => ({ id: s.id, name: s.name, color: s.color || SPACE_COLORS[0], ...(s.login ? { login: s.login } : {}), ...(s.cloud ? { cloud: s.cloud, sec: s.sec } : {}) })) };
       setUnlocked(unlockedIds().filter(x => d.spaces.some(s => s.id === x)));
       for (const s of d.spaces) {
         try { localStorage.setItem(spaceKey(s.id), JSON.stringify(migrate(s.data || emptyDb()))); } catch (err) { /* */ }
@@ -3848,7 +4282,7 @@
     bk.last = bk.last || new Date().toISOString(); saveBk();
     applyTheme();
     toast('Backup restaurado'); go('panorama');
-    if (needAuth()) showAuth('login');
+    { const m = bootMode(); if (m) showAuth(m); }
   }
 
   /* =================== dados de exemplo =================== */
@@ -3900,7 +4334,7 @@
   window.appBack = () => {
     if (dlgDone) { dlgDone(null); return true; }
     if (pickDone) { pickDone(null); return true; }
-    if (authOn()) { if (!$('#auth-new').classList.contains('hidden') && hasLogins()) { authMode('login'); return true; } return false; }
+    if (authOn()) { if (!$('#auth-new').classList.contains('hidden') || (CLOUD && !$('#auth-login').classList.contains('hidden'))) { authMode(CLOUD ? 'start' : 'local'); return true; } if (!$('#auth-cancel').classList.contains('hidden')) { hideAuth(); return true; } return false; }
     if (!$('#bulk-sheet').classList.contains('hidden')) { closeBulk(); return true; }
     if (!$('#spaces-sheet').classList.contains('hidden')) { closeSpaces(); return true; }
     if (sel.on) { endSelect(); return true; }
@@ -4704,7 +5138,7 @@
     const isIn = t.amount > 0;
     const pks = pocketSources(), pk = pks.length ? pocketOf(t, pks) : null, pkName = pk ? incomeSources().find(s => s.id === pk)?.name : '';
     const itemsTxt = t.items?.length ? t.items.map(it => `${it.name} ${fmt(it.v)}`).join(' · ') : '';
-    const origin = t.source === 'manual' ? `Registrado por você${t.createdAt ? ` em ${shortDate(ds(new Date(t.createdAt)))} às ${new Date(t.createdAt).toTimeString().slice(0, 5)}` : ''}` : `Importado do extrato${t.file ? ` (${t.file})` : ''}`;
+    const origin = t.source === 'notif' ? `Registrado sozinho pela notificação do banco${t.createdAt ? ` em ${shortDate(ds(new Date(t.createdAt)))}` : ''}` : t.source === 'manual' ? `Registrado por você${t.createdAt ? ` em ${shortDate(ds(new Date(t.createdAt)))} às ${new Date(t.createdAt).toTimeString().slice(0, 5)}` : ''}` : `Importado do extrato${t.file ? ` (${t.file})` : ''}`;
     const catOpts = CATS.filter(x => isIn ? (x.income || x.neutral || x.id === 'pessoas') : !x.income).map(x => ({ id: x.id, label: x.name, html: tile(x.id) }));
     renderInfo({
       head: `${tile(t.cat, 'big')}<div class="grow"><small>${isIn ? 'Entrada' : 'Gasto'}${t.off ? ' · desligado' : ''}</small><h3>${esc(t.desc)}</h3></div><b class="ih-amt ${isIn ? 'in' : ''}">${isIn ? '+' : '−'} ${fmt(Math.abs(t.amount))}</b>
@@ -4730,6 +5164,9 @@
         { ic: 'note', label: 'Anotação', value: t.note || 'Toque para escrever uma anotação', muted: !t.note, edit: async () => {
           const v = await openDlg({ title: 'Anotação', icon: 'note', ok: 'Salvar', input: { value: t.note || '', placeholder: 'ex.: dividido com a Ana, nota fiscal no e-mail…', allowEmpty: true } });
           if (v === null || v === true) return false; const s = String(v).trim(); if (s) t.note = s.slice(0, 300); else delete t.note; return true; } },
+        { ic: 'camera', label: t.photos?.length ? `${t.photos.length} foto${t.photos.length > 1 ? 's' : ''}` : 'Fotos', value: 'Toque para adicionar uma foto', muted: !t.photos?.length,
+          valueHtml: t.photos?.length ? `<span class="ph-row">${thumbsHtml(t.photos)}</span>` : '', edit: async () => {
+            const ids = await pickPhotos(); if (!ids?.length) return false; t.photos = [...(t.photos || []), ...ids].slice(0, 6); return true; } },
         { ic: 'file', label: 'Origem', value: origin },
       ],
       actions: [
@@ -4741,6 +5178,7 @@
       ],
     });
     $('#info-close').onclick = closeInfo;
+    fillThumbs($('#info-rows'));
   }
 
   // ficha da conta / cartão
@@ -4891,7 +5329,22 @@
   if (document.fonts?.ready) document.fonts.ready.then(() => { if (ui.view === 'panorama' && db.txs.length) renderDashboard(true); });
   applyTheme();
   go('panorama');
-  if (needAuth()) showAuth('login'); else if (freshInstall()) showAuth('start');
+  { const m = bootMode(); if (m) showAuth(m); }
+  $('#ac-ms').classList.toggle('hidden', !(CLOUD?.microsoft && !window.Android));
+  $('#ac-google').classList.toggle('hidden', !!(window.Android && !window.Android.googleSignIn));
+  if (CLOUD) cloudInit().catch(() => {});
+  // computador: a rodinha do mouse desliza as fileiras que andam para o lado (filtros, categorias, contas)
+  document.addEventListener('wheel', ev => {
+    if (ev.ctrlKey || Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) return;
+    for (let el = ev.target; el && el !== document.body; el = el.parentElement) {
+      if (el.scrollWidth > el.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(el).overflowX) && el.scrollHeight <= el.clientHeight + 2) {
+        const max = el.scrollWidth - el.clientWidth;
+        if ((ev.deltaY > 0 && el.scrollLeft >= max - 1) || (ev.deltaY < 0 && el.scrollLeft <= 0)) return;
+        el.scrollLeft += ev.deltaY; ev.preventDefault(); return;
+      }
+    }
+  }, { passive: false });
+  setTimeout(() => window.appNotifs(), 900);
   loadWalls();
   setTimeout(() => runAutoBackup(false), 1200);
   // iPhone: aviso para instalar na Tela de Início (só no Safari, fora do app instalado)

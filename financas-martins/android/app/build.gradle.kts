@@ -12,7 +12,7 @@ val webAssets = layout.buildDirectory.dir("generated/webassets")
 val copyWeb by
     tasks.registering(Sync::class) {
       from(webDir) {
-        include("index.html", "styles.css", "app.js", "parsers.js", "icon.svg", "vendor/**")
+        include("index.html", "styles.css", "app.js", "parsers.js", "cloud-config.js", "icon.svg", "vendor/**")
       }
       into(webAssets.map { it.dir("web") })
     }
@@ -25,8 +25,8 @@ android {
     applicationId = "com.martins.financas"
     minSdk = 26
     targetSdk = 36
-    versionCode = 45
-    versionName = "5.4"
+    versionCode = 46
+    versionName = "6.0"
   }
 
   sourceSets { getByName("main") { assets.srcDir(webAssets) } }
@@ -74,4 +74,7 @@ dependencies {
   implementation(libs.androidx.work)
   implementation(libs.androidx.biometric)
   implementation(libs.androidx.fragment)
+  implementation(libs.androidx.credentials)
+  implementation(libs.androidx.credentials.play)
+  implementation(libs.googleid)
 }

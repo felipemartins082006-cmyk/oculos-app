@@ -19,6 +19,13 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.biometric.BiometricManager
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.lifecycle.lifecycleScope
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import kotlinx.coroutines.launch
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
@@ -67,6 +74,15 @@ class MainActivity : FragmentActivity() {
     }
     return null
   }
+
+  // Foto tirada na hora (câmera) para anexar a um gasto
+  private var photoUri: Uri? = null
+  private val takePhoto =
+      registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val u = photoUri
+        filesCallback?.onReceiveValue(if (ok && u != null) arrayOf(u) else null)
+        filesCallback = null
+      }
 
   private val pickFiles =
       registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -166,7 +182,19 @@ class MainActivity : FragmentActivity() {
             filesCallback?.onReceiveValue(null)
             filesCallback = callback
             // qualquer arquivo pode ser escolhido: o app confere o conteúdo (extrato ou backup)
-            val types = if (params.acceptTypes.any { it.startsWith("image") }) arrayOf("image/*") else arrayOf("*/*")
+            val image = params.acceptTypes.any { it.startsWith("image") }
+            if (image && params.isCaptureEnabled) {
+              val ok = runCatching {
+                val dir = java.io.File(cacheDir, "fotos").apply { mkdirs() }
+                dir.listFiles()?.forEach { it.delete() }
+                val f = java.io.File(dir, "foto-${System.currentTimeMillis()}.jpg")
+                photoUri = androidx.core.content.FileProvider.getUriForFile(this@MainActivity, "$packageName.fotos", f)
+                takePhoto.launch(photoUri!!)
+              }.isSuccess
+              if (!ok) filesCallback = null
+              return ok
+            }
+            val types = if (image) arrayOf("image/*") else arrayOf("*/*")
             runCatching { pickFiles.launch(types) }
                 .onFailure {
                   filesCallback = null
@@ -209,6 +237,12 @@ class MainActivity : FragmentActivity() {
       hide(WindowInsetsCompat.Type.navigationBars())
       isAppearanceLightStatusBars = false
     }
+  }
+
+  // Ao voltar para o app, a página lança os gastos que chegaram por notificação
+  override fun onResume() {
+    super.onResume()
+    if (::web.isInitialized) web.evaluateJavascript("window.appNotifs && appNotifs()", null)
   }
 
   override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -337,6 +371,44 @@ class MainActivity : FragmentActivity() {
         }.onFailure { reply(false, it.message ?: "Biometria indisponível") }
       }
     }
+
+    // Login com Google pela conta do próprio Android; o token volta em window.onGoogle(id, token, erro)
+    @JavascriptInterface
+    fun googleSignIn(clientId: String, id: String) {
+      runOnUiThread {
+        fun reply(token: String?, err: String?) =
+            web.evaluateJavascript(
+                "window.onGoogle && onGoogle(${JSONObject.quote(id)}, ${if (token == null) "null" else JSONObject.quote(token)}, ${if (err == null) "null" else JSONObject.quote(err)})", null)
+        if (clientId.isBlank()) { reply(null, "Login com Google ainda não configurado"); return@runOnUiThread }
+        lifecycleScope.launch {
+          runCatching {
+            val option = GetSignInWithGoogleOption.Builder(clientId).build()
+            val req = GetCredentialRequest.Builder().addCredentialOption(option).build()
+            val cred = CredentialManager.create(this@MainActivity).getCredential(this@MainActivity, req).credential
+            if (cred is CustomCredential && cred.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL)
+                GoogleIdTokenCredential.createFrom(cred.data).idToken
+            else null
+          }.onSuccess { reply(it, if (it == null) "Conta Google não reconhecida" else null) }
+              .onFailure { reply(null, if (it.javaClass.simpleName.contains("Cancel")) "Login cancelado" else "Não consegui entrar com o Google") }
+        }
+      }
+    }
+
+    // Registro automático pelas notificações do banco
+    @JavascriptInterface
+    fun notifStatus(): String =
+        if (androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(this@MainActivity).contains(packageName)) "on" else "off"
+
+    @JavascriptInterface
+    fun openNotifSettings() {
+      runOnUiThread {
+        runCatching { startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+      }
+    }
+
+    // Entrega as notificações de compra guardadas e limpa a fila
+    @JavascriptInterface
+    fun takeNotifs(): String = runCatching { PurchaseListener.take(this@MainActivity) }.getOrDefault("[]")
 
     // Quando foi o último backup automático (milissegundos; 0 = nunca)
     @JavascriptInterface
