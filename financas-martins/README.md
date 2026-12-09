@@ -7,6 +7,17 @@ Outlook...) ou uma **conta só deste aparelho**, que não precisa de internet.
 É um app web instalável: abra o endereço no celular e toque em **Instalar** (Android/Chrome) ou em
 **Compartilhar → Adicionar à Tela de Início** (iPhone/Safari). Depois ele abre pelo ícone, em tela cheia, como aplicativo.
 
+## Novidades da 6.1
+
+- **Disponível para gastar no VR**: quem tem salário e VR cadastrados vê no cartão principal um
+  alternador **Dinheiro | VR**. No VR aparece quanto ainda dá para gastar do vale no mês e quanto por dia.
+- **Valor real da fatura**: digite quanto o banco mostra (no Início, na ficha do cartão ou em "Ver só esta
+  fatura"). Se não bater, aparece o quadro **Divergência com o banco** no Início. Nele dá para
+  **Complementar** (lançar o que faltou com nome, como IOF ou anuidade, mesmo que só uma parte) ou
+  **Zerar diferença** com um ajuste. Os ajustes ficam com a marca "ajuste" na lista.
+- **Já paguei**: em Contas e cartões (no Início, tocando no cartão, ou em Mais), marque a fatura como paga.
+  Na virada do mês, escolha "até o fim do mês passado" e a fatura nova começa no dia 1. Dá para desfazer.
+
 ## Novidades da 6.0
 
 - **Login é o novo normal**: toda pessoa tem conta. Na abertura:

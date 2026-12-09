@@ -638,6 +638,7 @@
     const has = hasData();
     renderNag();
     renderIncomeCard();
+    renderFatDiv();
     renderThermo();
     renderPillar();
     $('#wealth-card').classList.toggle('hidden', !showOpt('wealth'));
@@ -669,12 +670,18 @@
     if (startBal === null) startBal = bal;
     const wealth = bal, wDelta = wealth - startBal;
     // cartão principal: o disponível para gastar dos tijolinhos (livre do mês − consumo), quando há renda cadastrada
-    const avail = !ui.bank ? availableToSpend() : null;
+    // Dinheiro ou VR: quando os dois têm renda cadastrada, o cartão alterna entre eles
+    const availCash = !ui.bank ? availableToSpend('cash') : null, availVR = !ui.bank ? availableToSpend('vr') : null;
+    const both = !!(availCash && availVR), heroVR = !!availVR && (heroScope() === 'vr' || !availCash);
+    const avail = heroVR ? availVR : availCash;
+    $('#hero-scope').classList.toggle('hidden', !both);
+    $$('#hero-scope [data-hs]').forEach(b => b.classList.toggle('on', (b.dataset.hs === 'vr') === heroVR));
+    $('#hero').classList.toggle('vr', heroVR);
     let heroV = wealth;
     if (avail) {
       heroV = avail.avail;
-      $('#hero-label').textContent = 'Disponível para gastar';
-      $('#hero-delta').textContent = `de ${fmtShort(avail.free)} livres no mês`;
+      $('#hero-label').textContent = heroVR ? 'Disponível no VR' : 'Disponível para gastar';
+      $('#hero-delta').textContent = `de ${fmtShort(avail.free)} ${heroVR ? 'de VR' : 'livres'} no mês`;
       series.length = 0;
       for (const p0 of avail.series) series.push(p0);
     } else {
@@ -685,12 +692,13 @@
     $('#hero-value').innerHTML = `<small>${heroV < 0 ? '−R$' : 'R$'}</small>${esc(int)}<span style="opacity:.6;font-size:24px">,${esc(cents || '00')}</span>`;
     $('#hero').classList.toggle('neg', heroV < 0);
     // dinheiro e vale (VR/VA) não se misturam: o cartão mostra só o dinheiro e o vale vem numa linha à parte
-    const TM = totals(txs.filter(t => !isVRtx(t))), TV = totals(txs.filter(isVRtx));
+    let TM = totals(txs.filter(t => !isVRtx(t))), TV = totals(txs.filter(isVRtx));
+    if (heroVR && avail) [TM, TV] = [TV, TM]; // no modo VR, o cartão mostra o VR e o dinheiro vem à parte
     $('#hero-in').textContent = fmtShort(TM.inc);
     $('#hero-out').textContent = fmtShort(TM.out);
     $('#hero-net').textContent = fmtShort(TM.net);
     $('#hero-vr').classList.toggle('hidden', !(TV.inc || TV.out));
-    $('#hero-vr').innerHTML = `<b>Vale (VR/VA), à parte:</b> entrou ${fmtShort(TV.inc)} · gastou ${fmtShort(TV.out)} · sobrou ${fmtShort(TV.net)}`;
+    $('#hero-vr').innerHTML = `<b>${heroVR && avail ? 'Dinheiro, à parte' : 'Vale (VR/VA), à parte'}:</b> entrou ${fmtShort(TV.inc)} · gastou ${fmtShort(TV.out)} · sobrou ${fmtShort(TV.net)}`;
     setChart('spark', $('#chart-spark'), {
       type: 'line',
       data: { labels: series.map(p => p.d), datasets: [{ data: series.map(p => p.v), borderColor: 'rgba(255,255,255,0.95)', borderWidth: 2.2, pointRadius: 0, tension: 0.35, fill: true, backgroundColor: fillGrad('#ffffff', 0.28) }] },
@@ -862,6 +870,10 @@
   }
 
   // cartão de crédito: só a fatura atual (desde o último pagamento/fechamento; sem isso, desde o dia 1 do mês)
+  function cardPaidNow(b) {
+    const o = cardOpen(b.id), last = (cardCfg(b.id).paid || []).at(-1);
+    return !o.total && last && last.to >= addDays(o.from, -1) ? last : null;
+  }
   function cardFaturaHtml(b) {
     const o = cardOpen(b.id), last = (cardCfg(b.id).paid || []).at(-1);
     const paidNow = !o.total && last && last.to >= addDays(o.from, -1);
@@ -988,7 +1000,7 @@
       if (grouped && t.date !== last) { last = t.date; html += `<div class="day-head"><span>${dayLabel(t.date)}</span><span>${fmt(dayTot[t.date])}</span></div>`; }
       const c = CAT[t.cat] || CAT.outros; const b = bankById(t.bank);
       html += `<div class="tx ${t.off ? 'off' : ''} ${t.virtual ? 'auto' : ''} ${sel.ids.has(t.id) ? 'sel' : ''}" data-id="${t.id}" role="button" tabindex="0"><span class="check">${svg('ok')}</span>${tile(t.cat)}
-        <div class="t"><div class="d">${t.off ? '<span class="off-tag">desligado</span>' : ''}${t.virtual ? `<span class="auto-tag">${t.parc ? 'parcela' : t.sub ? 'assinatura' : 'automática'}</span>` : ''}${t.source === 'notif' ? '<span class="auto-tag notif">notificação</span>' : ''}${esc(t.desc)}</div><div class="m">${grouped ? '' : shortDate(t.date) + ' · '}${t.time ? t.time + ' · ' : ''}${t.items?.length ? `${t.items.length} ${t.items.length === 1 ? 'item' : 'itens'} · ` : ''}${t.note ? 'anotação · ' : ''}${t.photos?.length ? '📷 · ' : ''}${esc(c.name)}${t.method && methodById(t.method) ? ' · ' + esc(methodById(t.method).name) + (b ? ' ' + esc(b.name) : '') : b ? ' · ' + esc(acctLabel(b)) : ''}</div></div>
+        <div class="t"><div class="d">${t.off ? '<span class="off-tag">desligado</span>' : ''}${t.virtual ? `<span class="auto-tag">${t.parc ? 'parcela' : t.sub ? 'assinatura' : 'automática'}</span>` : ''}${t.source === 'notif' ? '<span class="auto-tag notif">notificação</span>' : ''}${t.source === 'ajuste' ? '<span class="auto-tag adj">ajuste</span>' : ''}${esc(t.desc)}</div><div class="m">${grouped ? '' : shortDate(t.date) + ' · '}${t.time ? t.time + ' · ' : ''}${t.items?.length ? `${t.items.length} ${t.items.length === 1 ? 'item' : 'itens'} · ` : ''}${t.note ? 'anotação · ' : ''}${t.photos?.length ? '📷 · ' : ''}${esc(c.name)}${t.method && methodById(t.method) ? ' · ' + esc(methodById(t.method).name) + (b ? ' ' + esc(b.name) : '') : b ? ' · ' + esc(acctLabel(b)) : ''}</div></div>
         <span class="a ${t.amount > 0 ? 'in' : ''}">${t.amount > 0 ? '+' : '−'} ${fmt(Math.abs(t.amount))}</span></div>`;
     }
     return html || `<p class="empty-note" style="padding:20px 4px">Nenhum lançamento encontrado.</p>`;
@@ -1667,11 +1679,14 @@
         <button class="del" data-del="${b.id}" aria-label="Excluir conta">${svg('trash')}</button>
         <div class="meta"><select class="bt" aria-label="Tipo">${Object.entries(TYPES).map(([k, t]) => `<option value="${k}" ${b.type === k ? 'selected' : ''}>${t.name}</option>`).join('')}</select>
         <input class="ib" inputmode="decimal" value="${(+b.initial || 0).toFixed(2).replace('.', ',')}" aria-label="Saldo inicial"></div>
+        ${b.type === 'credito' ? (() => { const pd0 = cardPaidNow(b), o = cardOpen(b.id); return `<div class="paid-row ${pd0 ? 'on' : ''}"><span class="grow">${pd0 ? `✓ Fatura paga em ${shortDate(pd0.at)}` : `Fatura aberta: <b>${fmt(o.total)}</b> desde ${shortDate(o.from)}`}</span>
+          <button type="button" class="ghost small" data-paid="${b.id}">${pd0 ? 'Desfazer' : 'Já paguei'}</button></div>`; })() : ''}
       </div>`).join('') || `<p class="empty-note">As contas aparecem quando você importa extratos ou registra um gasto.</p>`;
     $$('#banks-edit .bank-edit').forEach(row => {
       const b = bankById(row.dataset.id);
       row.querySelector('.bn').addEventListener('change', e => { b.name = e.target.value.trim() || b.name; save(); renderSettings(); });
-      row.querySelector('.bt').addEventListener('change', e => { b.type = e.target.value; save(); toast('Tipo atualizado'); });
+      row.querySelector('.bt').addEventListener('change', e => { b.type = e.target.value; save(); renderSettings(); toast('Tipo atualizado'); });
+      row.querySelector('[data-paid]')?.addEventListener('click', async () => { await cycleAction(cardPaidNow(b) ? 'undo' : 'paid', b.id); renderSettings(); });
       row.querySelector('.ib').addEventListener('change', e => { const v = Parsers.parseAmount(e.target.value); b.initial = isNaN(v) ? 0 : v; save(); toast('Saldo inicial salvo'); });
       row.querySelector('[data-del]').addEventListener('click', async () => {
         const n = db.txs.filter(t => t.bank === b.id).length;
@@ -2429,8 +2444,8 @@
       ${paid.length ? `<details class="cy-hist"><summary>Faturas pagas <b>${paid.length}</b></summary>${paid.map((x, i) => { const prev = paid[i + 1]; const delta = prev ? r2(x.total - prev.total) : null; return `<div class="cy-row"><span>${shortDate(x.from)} a ${shortDate(x.to)}<small>paga em ${shortDate(x.at)}</small></span><b>${fmt(x.total)}${delta != null ? `<small class="${delta > 0 ? 'neg' : 'pos'}">${delta > 0 ? '▲' : '▼'} ${fmt(Math.abs(delta))}</small>` : ''}</b></div>`; }).join('')}</details>` : ''}
     </div>`;
   }
-  async function cycleAction(act) {
-    const b = bankById(focus?.id); if (!b) return;
+  async function cycleAction(act, bankId = focus?.id) {
+    const b = bankById(bankId); if (!b) return;
     db.cards ||= {}; db.cards[b.id] ||= { paid: [] }; const c = db.cards[b.id]; c.paid ||= [];
     if (act === 'close') {
       const v = await openDlg({ title: 'Dia de fechamento', text: `Em que dia a fatura do ${b.name} fecha? Depois desse dia, as compras entram na fatura seguinte. Deixe vazio para não usar.`, icon: 'card', ok: 'Salvar', input: { value: c.closeDay ? String(c.closeDay) : '', placeholder: 'ex.: 3', mode: 'numeric', allowEmpty: true } });
@@ -2466,7 +2481,7 @@
   function appValueFor(b, k) {
     const isCard = b.type === 'credito';
     const all = db.txs.concat(virtualParcels(), virtualSubs()).filter(t => !t.off && t.bank === b.id);
-    if (isCard) return r2(all.filter(t => t.date.slice(0, 7) === k && t.amount < 0 && !isNeutral(t)).reduce((a, t) => a - t.amount, 0));
+    if (isCard) return r2(all.filter(t => t.date.slice(0, 7) === k && !isNeutral(t) && (t.amount < 0 || t.adj)).reduce((a, t) => a - t.amount, 0));
     const end = k === todayStr().slice(0, 7) ? todayStr() : `${k}-${pad(dimOf(k + '-01'))}`;
     return r2((+b.initial || 0) + all.filter(t => t.date <= end).reduce((a, t) => a + t.amount, 0));
   }
@@ -2520,9 +2535,35 @@
         : `O app mostra <b>${fmt(-diff)}</b> a mais que o banco${isCard ? ': há lançamentos no app que não estão na fatura (ou ainda vão entrar)' : ''}.`}</p>
       ${d ? listHtml(d.onlyBank, 'No banco e não no app', 'more') + listHtml(d.onlyApp, 'No app e não no banco', 'less') : ''}
       ${d && d.onlyBank.length ? `<button type="button" class="cta small" data-rc="add">Lançar no app os ${d.onlyBank.length} que faltam</button>` : ''}
+      ${ok ? '' : fixBtns(diff, isCard)}
       <div class="recon-btns"><button type="button" class="ghost small" data-rc="type">Mudar valor</button><button type="button" class="ghost small" data-rc="file">Anexar ${isCard ? 'fatura' : 'extrato'}</button><button type="button" class="ghost small danger" data-rc="del">Apagar</button></div>
     </div>`;
   }
+  // Início: faturas (e saldos) que não batem com o banco
+  function renderFatDiv() {
+    const el = $('#fat-div'); if (!el) return;
+    const list = [];
+    for (const b of db.banks) for (const [k, r] of Object.entries(db.recon?.[b.id] || {})) {
+      const diff = r2(r.v - appValueFor(b, k)); if (Math.abs(diff) >= 0.01) list.push({ b, k, diff });
+    }
+    const cards = db.banks.filter(b => b.type === 'credito');
+    if (!list.length) {
+      el.innerHTML = cards.length && !Object.keys(db.recon || {}).some(id => cards.some(c => c.id === id)) ? `<button type="button" class="fd-hint" data-fd-set="${cards[0].id}">${svg('card')}<span class="grow"><b>A fatura do app bate com a do banco?</b><small>Digite o valor real da sua fatura para conferir</small></span>${svg('edit')}</button>` : '';
+    } else {
+      list.sort((a, b) => b.k.localeCompare(a.k));
+      el.innerHTML = `<div class="card fd-card"><div class="card-head"><div><h3>Divergência com o banco</h3><p>O valor real não bate com o que está no app</p></div></div>
+        ${list.slice(0, 4).map(x => `<button type="button" class="fd-row" data-fd="${x.b.id}" data-fk="${x.k}"><span class="grow"><b>${esc(acctLabel(x.b))}</b><small>${x.b.type === 'credito' ? 'fatura de ' : 'saldo de '}${mLong(x.k).toLowerCase()}</small></span><b class="${x.diff > 0 ? 'out' : 'warn'}">${x.diff > 0 ? 'faltam' : 'sobram'} ${fmt(Math.abs(x.diff))}</b></button>`).join('')}</div>`;
+    }
+    el.querySelectorAll('[data-fd]').forEach(x => x.addEventListener('click', () => openFocus({ kind: 'bank', id: x.dataset.fd, month: x.dataset.fk })));
+    el.querySelectorAll('[data-fd-set]').forEach(x => x.addEventListener('click', async () => {
+      let id = x.dataset.fdSet;
+      if (cards.length > 1) { id = await pickChoice('Qual cartão?', cards.map(c => ({ id: c.id, label: acctLabel(c) })), id); if (!id) return; }
+      openFocus({ kind: 'bank', id }); reconAction('type');
+    }));
+  }
+  // quadro de divergência: completar com o que faltou ou zerar com um ajuste
+  const fixBtns = (diff, isCard) => `<div class="rc-fix"><small>${diff > 0 ? `Faltam <b>${fmt(diff)}</b> no app.` : `Sobram <b>${fmt(-diff)}</b> no app.`} Complete com o que faltou ou zere com um ajuste.</small>
+      <div class="recon-btns"><button type="button" class="ghost small" data-rc="comp">${diff > 0 ? 'Complementar' : 'Abater'}</button><button type="button" class="cta small" data-rc="zero">Zerar diferença</button></div></div>`;
   // fatura anexada: cada compra vira um tijolinho de acordo com a situação
   function renderReconItems(b, k, r, d, appV, bankV) {
     const isCard = b.type === 'credito', A = x => Math.abs(x.amount);
@@ -2553,6 +2594,7 @@
       <p class="rc-msg ${okAll ? 'ok' : diffV > 0 ? 'more' : 'less'}">${okAll ? 'Tudo bateu: cada compra da fatura está declarada certinho.'
         : `${d.onlyBank.length ? `<b>${d.onlyBank.length}</b> compra${d.onlyBank.length > 1 ? 's' : ''} da fatura não ${d.onlyBank.length > 1 ? 'foram declaradas' : 'foi declarada'}. ` : ''}${d.diff.length ? `<b>${d.diff.length}</b> com valor diferente. ` : ''}${d.onlyApp.length ? `<b>${d.onlyApp.length}</b> no app que não ${d.onlyApp.length > 1 ? 'estão' : 'está'} na fatura. ` : ''}Diferença total: ${fmt(Math.abs(diffV))} ${diffV > 0 ? 'a mais no banco' : diffV < 0 ? 'a mais no app' : ''}.`}</p>
       ${sel ? `<div class="rc-sel"><div class="rc-sel-h"><i style="background:${sel.color}"></i><b>${sel.name}</b> <small>${sel.n} item${sel.n === 1 ? '' : 's'}</small></div>${listHtml || '<small>Nada aqui.</small>'}</div>` : ''}
+      ${Math.abs(bankV - appV) >= 0.01 ? fixBtns(r2(bankV - appV), isCard) : ''}
       <div class="recon-btns"><button type="button" class="ghost small" data-rc="export">Exportar conferência</button><button type="button" class="ghost small" data-rc="file">Anexar outra ${isCard ? 'fatura' : 'extrato'}</button><button type="button" class="ghost small" data-rc="type">Digitar valor</button><button type="button" class="ghost small danger" data-rc="del">Apagar</button></div>
     </div>`;
     $('#focus-recon').onclick2 = { d };
@@ -2570,6 +2612,29 @@
       save(); renderFocus(); return;
     }
     if (act === 'del') { delete db.recon[b.id][k]; save(); renderFocus(); toast('Conferência apagada'); return; }
+    if (act === 'zero' || act === 'comp') {
+      const r = reconOf(b.id, k); if (!r) return;
+      const diff = r2(r.v - appValueFor(b, k)); if (Math.abs(diff) < 0.01) return;
+      // fatura: a mais no banco = gasto que faltou (saída); a mais no app = abatimento (entrada no cartão)
+      // conta: a mais no banco = entrada; a mais no app = saída
+      const sign = isCard ? (diff > 0 ? -1 : 1) : (diff > 0 ? 1 : -1);
+      let v = Math.abs(diff), desc = isCard ? 'Ajuste da fatura (diferença com o banco)' : 'Ajuste do saldo (diferença com o banco)';
+      if (act === 'comp') {
+        const a = await openDlg({ title: diff > 0 ? 'O que faltou?' : 'Abater do app', text: `Quanto você quer ${diff > 0 ? 'completar' : 'abater'}? A diferença é de ${fmt(Math.abs(diff))}; pode lançar só uma parte.`, icon: 'card', ok: 'Continuar', input: { value: v.toFixed(2).replace('.', ','), mode: 'decimal' } });
+        if (typeof a !== 'string') return;
+        const n = Math.abs(Parsers.parseAmount(a)); if (!isFinite(n) || !n) { toast('Valor inválido'); return; }
+        const nm = await openDlg({ title: 'Nome do lançamento', text: diff > 0 ? 'Ex.: compra esquecida, IOF, juros, anuidade.' : 'Ex.: estorno, desconto, compra cancelada.', icon: 'edit', ok: 'Lançar', input: { value: diff > 0 ? 'Compra que faltou' : 'Estorno', placeholder: 'Nome' } });
+        if (typeof nm !== 'string') return;
+        v = n; desc = nm.trim().slice(0, 60) || desc;
+      }
+      const today = todayStr(), date = k === today.slice(0, 7) ? today : `${k}-${pad(dimOf(k + '-01'))}`;
+      const amount = r2(sign * v);
+      db.txs.push({ id: uid(), date, time: null, amount, desc, cat: amount < 0 ? guessCat(desc, amount, b.type) : 'outros', bank: b.id, source: 'ajuste', adj: true, createdAt: new Date().toISOString() });
+      save(); render(); renderFocus();
+      const left = r2(r.v - appValueFor(b, k));
+      toast(Math.abs(left) < 0.01 ? 'Diferença zerada: o app bate com o banco' : `Lançado ${fmt(v)} · ainda falta ${fmt(Math.abs(left))}`);
+      return;
+    }
     if (act === 'export') {
       const r = reconOf(b.id, k); if (!r?.items) return;
       const d = reconDiff(b, k, r.items), money = v => v == null ? '' : (Math.round(v * 100) / 100).toFixed(2).replace('.', ',');
@@ -5140,7 +5205,7 @@
     const isIn = t.amount > 0;
     const pks = pocketSources(), pk = pks.length ? pocketOf(t, pks) : null, pkName = pk ? incomeSources().find(s => s.id === pk)?.name : '';
     const itemsTxt = t.items?.length ? t.items.map(it => `${it.name} ${fmt(it.v)}`).join(' · ') : '';
-    const origin = t.source === 'notif' ? `Registrado sozinho pela notificação do banco${t.createdAt ? ` em ${shortDate(ds(new Date(t.createdAt)))}` : ''}` : t.source === 'manual' ? `Registrado por você${t.createdAt ? ` em ${shortDate(ds(new Date(t.createdAt)))} às ${new Date(t.createdAt).toTimeString().slice(0, 5)}` : ''}` : `Importado do extrato${t.file ? ` (${t.file})` : ''}`;
+    const origin = t.source === 'ajuste' ? `Ajuste para bater com o banco${t.createdAt ? ` em ${shortDate(ds(new Date(t.createdAt)))}` : ''}` : t.source === 'notif' ? `Registrado sozinho pela notificação do banco${t.createdAt ? ` em ${shortDate(ds(new Date(t.createdAt)))}` : ''}` : t.source === 'manual' ? `Registrado por você${t.createdAt ? ` em ${shortDate(ds(new Date(t.createdAt)))} às ${new Date(t.createdAt).toTimeString().slice(0, 5)}` : ''}` : `Importado do extrato${t.file ? ` (${t.file})` : ''}`;
     const catOpts = CATS.filter(x => isIn ? (x.income || x.neutral || x.id === 'pessoas') : !x.income).map(x => ({ id: x.id, label: x.name, html: tile(x.id) }));
     renderInfo({
       head: `${tile(t.cat, 'big')}<div class="grow"><small>${isIn ? 'Entrada' : 'Gasto'}${t.off ? ' · desligado' : ''}</small><h3>${esc(t.desc)}</h3></div><b class="ih-amt ${isIn ? 'in' : ''}">${isIn ? '+' : '−'} ${fmt(Math.abs(t.amount))}</b>
@@ -5209,6 +5274,10 @@
       actions: [
         { label: ui.bank === id ? 'Mostrar todas as contas' : 'Mostrar só esta no Início', cls: 'cta', fn: () => { ui.bank = ui.bank === id ? '' : id; closeInfo(); renderDashboard(); } },
         { label: b.type === 'credito' ? 'Ver só esta fatura' : 'Ver só esta conta', fn: () => { closeInfo(); openFocus({ kind: 'bank', id }); } },
+        ...(b.type === 'credito' ? [cardPaidNow(b)
+          ? { label: 'Desfazer “fatura paga”', fn: () => { closeInfo(); cycleAction('undo', id); } }
+          : { label: `Já paguei a fatura (${fmt(cardOpen(id).total)})`, cls: 'cta', fn: () => { closeInfo(); cycleAction('paid', id); } }] : []),
+        ...(b.type === 'credito' ? [{ label: 'Valor real da fatura', fn: () => { closeInfo(); openFocus({ kind: 'bank', id }); reconAction('type'); } }] : []),
         { label: 'Excluir conta', cls: 'ghost danger', fn: async () => {
           const n = db.txs.filter(t => t.bank === id).length;
           if (!(await ask({ title: `Excluir “${acctLabel(b)}”?`, text: n ? `Os ${n} lançamentos dessa conta também serão apagados. Não dá para desfazer.` : 'Não dá para desfazer.', ok: 'Excluir', danger: true }))) return;
@@ -5221,16 +5290,35 @@
   }
   // Entrou / Saiu do cartão principal → extrato filtrado
   // ----- disponível para gastar (o mesmo dos tijolinhos) -----
-  function availableToSpend() {
-    const today = todayStr(), month = today.slice(0, 7), P = pillarData(month, 'month', 'cash', 'cat');
+  function availableToSpend(scope = 'cash') {
+    const today = todayStr(), month = today.slice(0, 7), P = pillarData(month, 'month', scope, 'cat');
     if (!P.hasIncome) return null;
     const avail = r2(P.free - P.used), series = [];
-    for (let d = `${month}-01`; d <= today; d = addDays(d, 1)) series.push({ d, v: r2(P.free - usedUntil(month, 'cash', +d.slice(8))) });
+    for (let d = `${month}-01`; d <= today; d = addDays(d, 1)) series.push({ d, v: r2(P.free - usedUntil(month, scope, +d.slice(8))) });
     if (series.length) series[series.length - 1].v = avail;
     return { ...P, avail, series, daysLeft: dimOf(today) - +today.slice(8) + 1 };
   }
   // ----- composição do cartão principal -----
+  const HERO_KEY = STORE_KEY + ':hero';
+  function heroScope() { try { return localStorage.getItem(HERO_KEY) || 'cash'; } catch (e) { return 'cash'; } }
+  // composição do disponível no VR
+  function openVRInfo(A) {
+    const rows = [];
+    const srcs = incomes().filter(x => x.mode !== 'off' && x.type === 'vr' && x.start <= todayStr() && (!x.end || x.end >= todayStr()));
+    for (const x of srcs) rows.push({ ic: 'wallet', label: x.name, value: `+ ${fmt(freeMonthly(x))}`, hint: 'por mês' });
+    rows.push({ ic: 'ok', label: 'VR do mês', value: fmt(A.free) });
+    rows.push({ ic: 'cart', label: 'Gasto no VR até hoje', value: `− ${fmt(A.used)}`, hint: A.bricks.slice(0, 3).map(b => `${b.name} ${fmt(b.v)}`).join(' · ') });
+    rows.push({ ic: 'wallet', label: 'Disponível no VR', value: `${A.avail < 0 ? '−' : ''}${fmt(Math.abs(A.avail))}`, hint: A.avail > 0 ? `${fmt(A.avail / A.daysLeft)} por dia nos ${A.daysLeft} dias que faltam` : 'o VR do mês acabou' });
+    infoRefresh = null;
+    renderInfo({
+      head: `<span class="tile big" style="background:rgba(var(--accent-rgb),.14);color:var(--lime)">${svg('wallet')}</span><div class="grow"><small>Composição</small><h3>Disponível no VR</h3></div><b class="ih-amt">${fmt(A.avail)}</b>
+        <button type="button" class="icon-x" id="info-close" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`,
+      rows, actions: [{ label: 'Fechar', cls: 'cta', fn: () => closeInfo() }],
+    });
+    $('#info-close').onclick = closeInfo;
+  }
   function openBalanceInfo() {
+    if (!ui.bank && $('#hero').classList.contains('vr')) { const V = availableToSpend('vr'); if (V) return openVRInfo(V); }
     const A = !ui.bank ? availableToSpend() : null;
     const rows = [];
     if (A) {
@@ -5281,7 +5369,11 @@
     });
     $('#info-close').onclick = closeInfo;
   }
-  $('#hero').addEventListener('click', e => { if (e.target.closest('[data-herogo]')) return; openBalanceInfo(); });
+  $('#hero').addEventListener('click', e => {
+    const hs = e.target.closest('[data-hs]');
+    if (hs) { try { localStorage.setItem(HERO_KEY, hs.dataset.hs); } catch (er) {} renderDashboard(true); return; }
+    if (e.target.closest('[data-herogo], #hero-scope')) return; openBalanceInfo();
+  });
   $$('[data-herogo]').forEach(el => el.addEventListener('click', () => { ui.list = { q: '', cat: '', type: el.dataset.herogo, bank: ui.bank || '', merchant: null, limit: 80 }; go('lancamentos'); }));
   syncFieldBtns();
 
