@@ -681,7 +681,7 @@
     if (avail) {
       heroV = avail.avail;
       $('#hero-label').textContent = heroVR ? 'Disponível no VR' : 'Disponível para gastar';
-      $('#hero-delta').textContent = heroVR && avail.B ? (avail.B.avail > 0 ? `${fmtShort(avail.B.perDay)}/dia até a recarga de ${shortDate(avail.B.next).slice(0, 5)}` : 'o VR acabou até a próxima recarga') : `de ${fmtShort(avail.free)} ${heroVR ? 'de VR' : 'livres'} no mês`;
+      $('#hero-delta').textContent = heroVR && avail.B ? `no cartão · dia a dia hoje: ${avail.B.dayAvail < 0 ? '−' : ''}${fmtShort(Math.abs(avail.B.dayAvail))}` : `de ${fmtShort(avail.free)} ${heroVR ? 'de VR' : 'livres'} no mês`;
       series.length = 0;
       for (const p0 of avail.series) series.push(p0);
     } else {
@@ -1925,14 +1925,11 @@
     const VB = vrBalance(), vrOne = VB && VB.srcs.length === 1 ? VB.srcs[0].id : null;
     const list = srcs.map(s => {
       const end = s.end && s.end < today ? s.end : today;
-      // VR: o mesmo saldo do cartão (recarga inteira no dia em que cai); por dia = saldo ÷ dias até a próxima recarga
+      // VR: dia a dia acumulado (já tinha + VR ÷ dias do mês a cada dia − gastos no VR), os mesmos gastos do saldo do cartão
       if (s.id === vrOne) {
-        const days = VB.days.map(x => {
-          const left = Math.max(1, daysBetween(x.d, VB.nextOf(x.d)) - 1), share = x.bal > 0 ? r2(x.bal / left) : 0;
-          return { d: x.d, open: x.open, inc: x.inc, out: x.out, fix: 0, bal: x.bal, have: r2(x.open + x.inc), share, left, avail: share, mark: x.d === VB.start && VB.open ? 'ini' : '' };
-        });
-        const last = days[days.length - 1] || { d: today, open: VB.open, inc: 0, out: 0, bal: VB.open, have: VB.open, share: 0, left: VB.daysTo, avail: 0 };
-        return { src: s, days, today: { ...last, total: last.bal, bal: last.share }, ended: !!(s.end && s.end < today), need: null, left: true, vr: true };
+        const days = VB.daily.map(x => ({ ...x }));
+        const last = days[days.length - 1] || { d: today, open: VB.open, inc: 0, out: 0, fix: 0, bal: VB.open, mark: '' };
+        return { src: s, days, today: last, ended: !!(s.end && s.end < today), need: null };
       }
       const adj = (db.pocketAdj || {})[s.id] || {};
       const cyc = cycleOn(s) && !leftMode(s);
@@ -5378,18 +5375,23 @@
       if (t.amount < 0) { outBy[t.date] = r2((outBy[t.date] || 0) - t.amount); spent -= t.amount; }
       else { inBy[t.date] = r2((inBy[t.date] || 0) + t.amount); back += t.amount; }
     }
-    const days = [], byDay = {}; let bal = open;
+    const days = [], byDay = {}, daily = []; let bal = open, dbal = open;
     for (let d = start; d <= today; d = addDays(d, 1)) {
       const inc = r2((recBy[d] || 0) + (inBy[d] || 0)), out = outBy[d] || 0, o = bal;
       bal = r2(bal + inc - out);
       const x = { d, open: o, inc, out, bal, rec: recBy[d] || 0 }; days.push(x); byDay[d] = x;
+      // dia a dia: entra um pedaço fixo por dia (VR ÷ dias do mês); o que não gasta acumula, o que passa fica negativo
+      const drip = r2(srcs.reduce((a, s) => a + (d >= s.start && (!s.end || d <= s.end) ? fixedShare(freeMonthly(s), d) : 0), 0));
+      const dIn = r2(drip + (inBy[d] || 0)), o2 = dbal;
+      dbal = r2(dbal + dIn - out);
+      daily.push({ d, open: o2, inc: dIn, out, fix: 0, bal: dbal, mark: d === start && open ? 'ini' : '' });
     }
     // próxima recarga e quanto dá por dia até ela
     const nextOf = d => srcs.map(x => nextPay(x, d)).sort()[0];
     const next = nextOf(today), daysTo = Math.max(1, daysBetween(today, next) - 1);
     const monthly = r2(srcs.reduce((a, x) => a + freeMonthly(x), 0));
     const at = d => (d < start ? open : byDay[d] ? byDay[d].bal : bal);
-    const v = { srcs, start, open, rec, pre: r2(pre), preN, preFirst, recTotal: r2(rec.reduce((a, x) => a + x.v, 0)), spent: r2(spent), back: r2(back), avail: bal, days, next, nextOf, daysTo,
+    const v = { srcs, start, open, rec, pre: r2(pre), preN, preFirst, daily, dayAvail: dbal, recTotal: r2(rec.reduce((a, x) => a + x.v, 0)), spent: r2(spent), back: r2(back), avail: bal, days, next, nextOf, daysTo,
       perDay: bal > 0 ? r2(bal / daysTo) : 0, refDay: r2(monthly / dimOf(today)), monthly, at };
     vbCache = { db, key, v };
     return v;
@@ -5434,7 +5436,8 @@
     rows.push({ ic: 'trend', label: `Recarga${B.rec.length === 1 ? '' : 's'} desde ${shortDate(B.start)}`, value: `+ ${fmt(B.recTotal)}`, hint: `${lastRec || 'nenhuma recarga ainda'} · cai todo dia ${src.payday} · toque para mudar`, edit: toRenda });
     if (B.preN) rows.push({ ic: 'cal', label: `Gastos antes de ${shortDate(B.start)}`, value: 'não contam', hint: `${fmt(B.pre)} em ${B.preN} gasto${B.preN > 1 ? 's' : ''} desde ${shortDate(B.preFirst)}: já estão dentro do “já tinha” · toque para contar desde ${shortDate(B.preFirst).slice(0, 5)}`, edit: async () => { if (await vrAskFrom(B.preFirst)) infoRefresh?.(); return false; } });
     rows.push({ ic: 'cart', label: `Gastos no VR desde ${shortDate(B.start)}`, value: `− ${fmt(B.spent)}`, hint: `${B.back ? `voltou ${fmt(B.back)} de estorno · ` : ''}toque para ver os gastos`, edit: toList });
-    rows.push({ ic: 'wallet', label: 'Disponível no VR', value: `${B.avail < 0 ? '−' : ''}${fmt(Math.abs(B.avail))}`, hint: B.avail > 0 ? `${fmt(B.perDay)} por dia até a próxima recarga (${shortDate(B.next)}, ${B.daysTo} dia${B.daysTo > 1 ? 's' : ''}) · plano: ${fmt(B.refDay)}/dia` : 'o VR acabou até a próxima recarga' });
+    rows.push({ ic: 'wallet', label: 'Disponível no VR (no cartão)', value: `${B.avail < 0 ? '−' : ''}${fmt(Math.abs(B.avail))}`, hint: `já tinha + recargas − gastos · próxima recarga em ${shortDate(B.next)}` });
+    rows.push({ ic: 'trend', label: 'Dia a dia (para gastar hoje)', value: `${B.dayAvail < 0 ? '−' : ''}${fmt(Math.abs(B.dayAvail))}`, hint: `entra ${fmt(B.refDay)} por dia desde ${shortDate(B.start)} (VR ÷ dias do mês) + já tinha − gastos. O que não gasta acumula; o que passa fica negativo.`, edit: async () => { closeInfo(); openPocket(src.id); return false; } });
     // conferir com o cartão: não muda o saldo, só mostra quanto falta lançar
     const chk = db.vrCheck, diff = chk ? r2(B.at(chk.d) - chk.v) : 0;
     const chkHint = !chk ? 'Digite o saldo que aparece no app do VR: o app mostra quanto falta lançar (não muda nada sozinho)'
