@@ -9,13 +9,12 @@ Outlook...) ou uma **conta só deste aparelho**, que não precisa de internet.
 
 ## Novidades da 6.3
 
-- **Saldo do VR editável**: o VR é saldo, não fatura. Toque em **Corrigir** no cartão "Disponível no VR" (ou no saldo do cartão do vale) e digite quanto tem no app do vale. O disponível no VR e o saldo do cartão do vale passam a mostrar o mesmo número.
-- **Corrigir o saldo de qualquer conta**: na ficha da conta, toque em "Saldo agora" e digite o valor do banco. O app lança o ajuste da diferença.
 - **Tirar uma conta da conferência**: no quadro "Conferir com o banco", o **×** tira uma conta que você não usa (ex.: conta sem saldo, cartão sem fatura). O link "trazer de volta" desfaz.
-- **Mais toques para abrir e editar**: as linhas da composição do VR abrem a renda, mudam o VR do mês, mostram os gastos ou corrigem o saldo.
+- **Mais toques para abrir**: as linhas da composição do VR abrem a renda e os gastos.
 - **Site no computador com cara de site**: menu lateral fixo, barra de topo em uma linha e o Início em grade (cartão principal ao lado da conferência, gráficos em duas colunas, contas e destaques em grade).
 - O topo ganha fundo ao rolar, e o título não fica mais por cima do conteúdo.
 - Correção: saldo zerado não aparece mais como "-R$ 0,00".
+- **6.3.2**: saíram as opções de editar o saldo (o botão "Corrigir" do VR, "Saldo agora" e "Corrigir saldo" na ficha da conta), porque davam conflito. O VR não entra mais no quadro "Conferir com o banco". Se você já tinha mudado o VR à mão, a composição do VR mostra "Voltar ao cálculo automático".
 - **6.3.1**: "Contas e cartões" saiu do Início porque confundia com o disponível no VR. As contas continuam em Mais › Contas e cartões, e quem quiser o bloco de volta liga em Mais › “Contas e cartões” no Início.
 
 ## Novidades da 6.2

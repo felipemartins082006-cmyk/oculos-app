@@ -677,7 +677,6 @@
     $('#hero-scope').classList.toggle('hidden', !both);
     $$('#hero-scope [data-hs]').forEach(b => b.classList.toggle('on', (b.dataset.hs === 'vr') === heroVR));
     $('#hero').classList.toggle('vr', heroVR);
-    $('#hero-edit').classList.toggle('hidden', !(heroVR && avail));
     let heroV = wealth;
     if (avail) {
       heroV = avail.avail;
@@ -2488,35 +2487,6 @@
     const A = vrLinked(b); if (A) return A.avail;
     return r2((+b.initial || 0) + active().filter(t => t.bank === b.id).reduce((s, t) => s + t.amount, 0));
   }
-  const inputMoney = v => (+v || 0).toFixed(2).replace('.', ',');
-  // VR: o usuário digita quanto tem no cartão e o disponível no VR passa a ser esse valor
-  async function editVRSaldo() {
-    const k = todayStr().slice(0, 7), A = availableToSpend('vr');
-    const v = await openDlg({ title: 'Quanto tem no VR?', text: 'Abra o app do vale e digite o saldo que aparece lá. O “disponível no VR” passa a ser esse valor e vai descendo com os próximos gastos.', icon: 'wallet', ok: 'Salvar saldo', input: { value: A ? inputMoney(A.avail) : '', placeholder: '0,00', mode: 'decimal' } });
-    if (typeof v !== 'string') return false;
-    const n = Parsers.parseAmount(v); if (!isFinite(n)) { toast('Valor inválido'); return false; }
-    const P = pillarData(k, 'month', 'vr', 'cat');
-    db.pillarAdj ||= {}; db.pillarAdj.vr ||= {};
-    db.pillarAdj.vr[k] = { free: r2(n + P.used) };
-    toast(`Saldo do VR: ${fmt(n)}`);
-    return true;
-  }
-  // conta comum: digita o saldo do banco e o app lança um ajuste com a diferença
-  async function editBankSaldo(b) {
-    if (vrLinked(b)) return editVRSaldo();
-    const now = bankNow(b), k = todayStr().slice(0, 7);
-    const v = await openDlg({ title: `Saldo ${b.type === 'carteira' ? 'da' : 'no'} ${b.name}`, text: `Quanto ${b.type === 'carteira' ? 'você tem' : 'o app do banco mostra'} agora? O app lança um ajuste com a diferença e o saldo fica igual.`, icon: 'bank', ok: 'Salvar saldo', input: { value: inputMoney(now), placeholder: '0,00', mode: 'decimal' } });
-    if (typeof v !== 'string') return false;
-    const n = Parsers.parseAmount(v); if (!isFinite(n)) { toast('Valor inválido'); return false; }
-    const d = r2(n - now);
-    db.recon ||= {}; (db.recon[b.id] ||= {})[k] = { v: n, at: new Date().toISOString() };
-    if (Math.abs(d) >= 0.01) {
-      const desc = 'Ajuste do saldo (valor do banco)';
-      db.txs.push({ id: uid(), date: todayStr(), time: null, amount: d, desc, cat: d < 0 ? guessCat(desc, d, b.type) : 'outros', bank: b.id, source: 'ajuste', adj: true, ...(isVRbank(b) ? { method: b.type } : {}), createdAt: new Date().toISOString() });
-    }
-    toast(Math.abs(d) >= 0.01 ? `Saldo ${b.name}: ${fmt(n)} (ajuste de ${d > 0 ? '+' : '−'}${fmt(Math.abs(d))})` : `${b.name}: o saldo já estava certo`);
-    return true;
-  }
 
   // ----- conferir com o banco: o que está no app × o que o banco mostra -----
   const reconOf = (bankId, k) => db.recon?.[bankId]?.[k] || null;
@@ -2587,7 +2557,7 @@
     const el = $('#fat-div'); if (!el) return;
     const k = todayStr().slice(0, 7), order = { conta: 0, poupanca: 0, carteira: 1, vr: 2, va: 2, credito: 3 };
     const all = [...db.banks].sort((a, b) => (order[a.type] ?? 1) - (order[b.type] ?? 1));
-    const banks = all.filter(b => !b.noRecon), hidden = all.filter(b => b.noRecon);
+    const banks = all.filter(b => !b.noRecon && !vrLinked(b)), hidden = all.filter(b => b.noRecon);
     if (!all.length) { el.innerHTML = ''; return; }
     // divergências de meses anteriores que ficaram abertas também aparecem
     const old = [];
@@ -2597,8 +2567,6 @@
     const x = id => `<button type="button" class="fd-x" data-fd-hide="${id}" aria-label="Tirar da conferência" title="Tirar da conferência"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`;
     const row = (b, inner, attrs, cls = '') => `<div class="fd-item"><button type="button" class="fd-row ${cls}" ${attrs}>${mono(b)}${inner}</button>${x(b.id)}</div>`;
     const rows = banks.map(b => {
-      // VR: é saldo, não fatura. Toque e digite quanto tem
-      if (vrLinked(b)) return row(b, `<span class="grow"><b>${esc(acctLabel(b))}</b><small>Saldo do VR: ${fmt(bankNow(b))} · o mesmo do disponível no VR</small></span><span class="fd-st todo">✎ editar</span>`, `data-fd-vr="${b.id}"`);
       nCheck++;
       const r = reconOf(b.id, k), appV = appValueFor(b, k);
       if (!r) return row(b, `<span class="grow"><b>${esc(acctLabel(b))}</b><small>${what(b)} no app: ${fmt(appV)}</small></span><span class="fd-st todo">conferir</span>`, `data-fd-set="${b.id}"`);
@@ -2614,7 +2582,6 @@
     el.querySelector('details').addEventListener('toggle', ev => { if (!nDiv) try { localStorage.setItem(STORE_KEY + ':fdOpen', ev.target.open ? '1' : '0'); } catch (e) {} });
     el.querySelectorAll('[data-fd]').forEach(b => b.addEventListener('click', () => openFocus({ kind: 'bank', id: b.dataset.fd, month: b.dataset.fk })));
     el.querySelectorAll('[data-fd-set]').forEach(b => b.addEventListener('click', () => reconAction('type', b.dataset.fdSet, k)));
-    el.querySelectorAll('[data-fd-vr]').forEach(b => b.addEventListener('click', async () => { if (await editVRSaldo()) { save(); render(); } }));
     el.querySelectorAll('[data-fd-hide]').forEach(b => b.addEventListener('click', () => toggleRecon(b.dataset.fdHide)));
     el.querySelector('[data-fd-back]')?.addEventListener('click', async () => {
       const id = hidden.length === 1 ? hidden[0].id : await pickChoice('Trazer de volta para a conferência', hidden.map(b => ({ id: b.id, label: acctLabel(b), html: mono(b) })), null);
@@ -5333,7 +5300,7 @@
         <button type="button" class="icon-x" id="info-close" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`,
       rows: [
         isCard ? (() => { const o = cardOpen(id); return { ic: 'wallet', label: 'Fatura atual', value: fmt(o.total), hint: `compras desde ${shortDate(o.from)} · toque para conferir com o valor real`, edit: async () => { closeInfo(); openFocus({ kind: 'bank', id }); await reconAction('type'); return false; } }; })()
-          : { ic: 'wallet', label: vrL ? 'Saldo do VR agora' : 'Saldo agora', value: fmt(now), hint: vrL ? 'o mesmo do “disponível no VR” · toque para corrigir' : 'toque para corrigir com o valor do banco', edit: () => editBankSaldo(b) },
+          : { ic: 'wallet', label: vrL ? 'Saldo do VR agora' : 'Saldo agora', value: fmt(now), hint: vrL ? 'o mesmo do “disponível no VR”' : '' },
         { ic: 'trend', label: `Movimento (${PERIODS[ui.period] || 'período'})`, value: `entrou ${fmt(T.inc)} · saiu ${fmt(T.out)}`, hint: `${bt.length} lançamento${bt.length === 1 ? '' : 's'} no total` },
         { ic: 'edit', label: 'Nome', value: b.name, edit: async () => { const v = await askText({ title: 'Nome da conta', ok: 'Salvar', input: { value: b.name } }); if (!v) return false; b.name = v.slice(0, 40); return true; } },
         { ic: TYPES[b.type]?.ic || 'bank', label: 'Tipo', value: TYPES[b.type]?.name || '', edit: async () => {
@@ -5350,9 +5317,8 @@
         ...(b.type === 'credito' ? [cardPaidNow(b)
           ? { label: 'Desfazer “fatura paga”', fn: () => { closeInfo(); cycleAction('undo', id); } }
           : { label: `Já paguei a fatura (${fmt(cardOpen(id).total)})`, cls: 'cta', fn: () => { closeInfo(); cycleAction('paid', id); } }] : []),
-        isCard ? { label: 'Valor real da fatura', fn: () => { closeInfo(); openFocus({ kind: 'bank', id }); reconAction('type'); } }
-          : { label: vrL ? 'Corrigir saldo do VR' : 'Corrigir saldo', fn: async () => { if (await editBankSaldo(b)) { save(); render(); openAcctInfo(id); } } },
-        { label: b.noRecon ? 'Voltar para “Conferir com o banco”' : 'Tirar de “Conferir com o banco”', fn: () => { toggleRecon(id); openAcctInfo(id); } },
+        ...(isCard ? [{ label: 'Valor real da fatura', fn: () => { closeInfo(); openFocus({ kind: 'bank', id }); reconAction('type'); } }] : []),
+        ...(vrL ? [] : [{ label: b.noRecon ? 'Voltar para “Conferir com o banco”' : 'Tirar de “Conferir com o banco”', fn: () => { toggleRecon(id); openAcctInfo(id); } }]),
         { label: 'Excluir conta', cls: 'ghost danger', fn: async () => {
           const n = db.txs.filter(t => t.bank === id).length;
           if (!(await ask({ title: `Excluir “${acctLabel(b)}”?`, text: n ? `Os ${n} lançamentos dessa conta também serão apagados. Não dá para desfazer.` : 'Não dá para desfazer.', ok: 'Excluir', danger: true }))) return;
@@ -5376,22 +5342,21 @@
   // ----- composição do cartão principal -----
   const HERO_KEY = STORE_KEY + ':hero';
   function heroScope() { try { return localStorage.getItem(HERO_KEY) || 'cash'; } catch (e) { return 'cash'; } }
-  // composição do disponível no VR (o VR é saldo: dá para corrigir com o valor do app do vale)
+  // composição do disponível no VR
   function openVRInfo(A) {
     const rows = [], k = todayStr().slice(0, 7);
     const srcs = incomes().filter(x => x.mode !== 'off' && x.type === 'vr' && x.start <= todayStr() && (!x.end || x.end >= todayStr()));
     for (const x of srcs) rows.push({ ic: 'wallet', label: x.name, value: `+ ${fmt(freeMonthly(x))}`, hint: 'por mês · toque para editar a renda', edit: async () => { closeInfo(); go('renda'); return false; } });
-    rows.push({ ic: 'ok', label: 'VR do mês', value: fmt(A.free), hint: A.edited ? `ajustado por você (automático: ${fmt(A.freeAuto)})` : 'toque para mudar', edit: async () => { await editGreen(pillarData(k, 'month', 'vr', 'cat')); return false; } });
+    rows.push({ ic: 'ok', label: 'VR do mês', value: fmt(A.free), hint: A.edited ? `ajustado à mão (automático: ${fmt(A.freeAuto)})` : '' });
     rows.push({ ic: 'cart', label: 'Gasto no VR até hoje', value: `− ${fmt(A.used)}`, hint: A.bricks.slice(0, 3).map(b => `${b.name} ${fmt(b.v)}`).join(' · ') || 'nenhum gasto no VR este mês', edit: async () => { closeInfo(); ui.list = { q: '', cat: '', type: 'out', bank: db.banks.find(isVRbank)?.id || '', merchant: null, limit: 80 }; go('lancamentos'); return false; } });
-    rows.push({ ic: 'wallet', label: 'Disponível no VR (saldo do cartão)', value: `${A.avail < 0 ? '−' : ''}${fmt(Math.abs(A.avail))}`, hint: `${A.avail > 0 ? `${fmt(A.avail / A.daysLeft)} por dia nos ${A.daysLeft} dias que faltam` : 'o VR do mês acabou'} · toque para corrigir`, edit: () => editVRSaldo() });
+    rows.push({ ic: 'wallet', label: 'Disponível no VR', value: `${A.avail < 0 ? '−' : ''}${fmt(Math.abs(A.avail))}`, hint: `${A.avail > 0 ? `${fmt(A.avail / A.daysLeft)} por dia nos ${A.daysLeft} dias que faltam` : 'o VR do mês acabou'}` });
     infoRefresh = () => { const V = availableToSpend('vr'); if (V) openVRInfo(V); else closeInfo(); };
     renderInfo({
       head: `<span class="tile big" style="background:rgba(var(--accent-rgb),.14);color:var(--lime)">${svg('wallet')}</span><div class="grow"><small>Composição</small><h3>Disponível no VR</h3></div><b class="ih-amt">${fmt(A.avail)}</b>
         <button type="button" class="icon-x" id="info-close" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`,
       rows, actions: [
-        { label: 'Corrigir saldo do VR', cls: 'cta', fn: async () => { if (await editVRSaldo()) { save(); render(); infoRefresh?.(); } } },
         ...(A.edited && srcs.length ? [{ label: 'Voltar ao cálculo automático', fn: () => { delete db.pillarAdj.vr[k]; save(); render(); toast('VR de volta ao automático'); infoRefresh?.(); } }] : []),
-        { label: 'Fechar', fn: () => closeInfo() },
+        { label: 'Fechar', cls: 'cta', fn: () => closeInfo() },
       ],
     });
     $('#info-close').onclick = closeInfo;
@@ -5451,7 +5416,6 @@
   $('#hero').addEventListener('click', e => {
     const hs = e.target.closest('[data-hs]');
     if (hs) { try { localStorage.setItem(HERO_KEY, hs.dataset.hs); } catch (er) {} renderDashboard(true); return; }
-    if (e.target.closest('#hero-edit')) { e.stopPropagation(); editVRSaldo().then(ch => { if (ch) { save(); render(); } }); return; }
     if (e.target.closest('[data-herogo], #hero-scope')) return; openBalanceInfo();
   });
   $$('[data-herogo]').forEach(el => el.addEventListener('click', () => { ui.list = { q: '', cat: '', type: el.dataset.herogo, bank: ui.bank || '', merchant: null, limit: 80 }; go('lancamentos'); }));
