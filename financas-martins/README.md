@@ -14,6 +14,7 @@ Outlook...) ou uma **conta só deste aparelho**, que não precisa de internet.
 - **Site no computador com cara de site**: menu lateral fixo, barra de topo em uma linha e o Início em grade (cartão principal ao lado da conferência, gráficos em duas colunas, contas e destaques em grade).
 - O topo ganha fundo ao rolar, e o título não fica mais por cima do conteúdo.
 - Correção: saldo zerado não aparece mais como "-R$ 0,00".
+- **6.4**: o VR agora funciona como o cartão de verdade: **já tinha** (no dia em que começa a contar) **+ cada recarga inteira no dia em que cai − os gastos no VR desde então**. Não zera mais no começo do mês, então gastos do mês passado contam. O "por dia" do VR é o saldo ÷ dias até a próxima recarga. Na composição do VR, "Saldo no cartão (conferir)": você digita o saldo do app do VR e o app mostra quanto falta lançar (sem mudar o saldo sozinho), com um botão para lançar a diferença. Na renda do VR, o dia da recarga e o "já tinha" ficam à vista.
 - **6.3.2**: saíram as opções de editar o saldo (o botão "Corrigir" do VR, "Saldo agora" e "Corrigir saldo" na ficha da conta), porque davam conflito. O VR não entra mais no quadro "Conferir com o banco". Se você já tinha mudado o VR à mão, a composição do VR mostra "Voltar ao cálculo automático".
 - **6.3.1**: "Contas e cartões" saiu do Início porque confundia com o disponível no VR. As contas continuam em Mais › Contas e cartões, e quem quiser o bloco de volta liga em Mais › “Contas e cartões” no Início.
 
