@@ -1439,6 +1439,7 @@
       toast(`${sheet.type === 'in' ? 'Entrada' : 'Gasto'} de ${fmt(v)} registrado`);
     }
     save(); closeSheet(); render();
+    if (amount < 0 && vrMove({ date: when.date, amount, cat, bank: bankId, method: sheet.method })) vrAskFrom(when.date);
   });
 
   /* =================== importar =================== */
@@ -5370,8 +5371,9 @@
     const open = r2(srcs.reduce((a, x) => a + (+x.openBal || 0), 0));
     const rec = vrRecargas(srcs, today), recBy = {}, outBy = {}, inBy = {};
     for (const x of rec) recBy[x.d] = r2((recBy[x.d] || 0) + x.v);
-    let spent = 0, back = 0;
+    let spent = 0, back = 0, pre = 0, preN = 0, preFirst = null;
     for (const t of db.txs) {
+      if (t.date < start && t.amount < 0 && vrMove(t)) { pre -= t.amount; preN++; if (!preFirst || t.date < preFirst) preFirst = t.date; continue; }
       if (t.date < start || t.date > today || !vrMove(t)) continue;
       if (t.amount < 0) { outBy[t.date] = r2((outBy[t.date] || 0) - t.amount); spent -= t.amount; }
       else { inBy[t.date] = r2((inBy[t.date] || 0) + t.amount); back += t.amount; }
@@ -5387,10 +5389,19 @@
     const next = nextOf(today), daysTo = Math.max(1, daysBetween(today, next) - 1);
     const monthly = r2(srcs.reduce((a, x) => a + freeMonthly(x), 0));
     const at = d => (d < start ? open : byDay[d] ? byDay[d].bal : bal);
-    const v = { srcs, start, open, rec, recTotal: r2(rec.reduce((a, x) => a + x.v, 0)), spent: r2(spent), back: r2(back), avail: bal, days, next, nextOf, daysTo,
+    const v = { srcs, start, open, rec, pre: r2(pre), preN, preFirst, recTotal: r2(rec.reduce((a, x) => a + x.v, 0)), spent: r2(spent), back: r2(back), avail: bal, days, next, nextOf, daysTo,
       perDay: bal > 0 ? r2(bal / daysTo) : 0, refDay: r2(monthly / dimOf(today)), monthly, at };
     vbCache = { db, key, v };
     return v;
+  }
+  // gasto no VR de antes do "começar a contar": pergunta se quer contar desde aquele dia
+  async function vrAskFrom(date) {
+    const B = vrBalance(); if (!B || date >= B.start) return false;
+    const ok = await ask({ title: 'Esse gasto ainda não conta no VR', text: `O VR começa a contar em ${shortDate(B.start)}, e esse gasto é de ${shortDate(date)}. Gastos de antes desse dia ficam de fora, porque já estão dentro do “já tinha” (${fmt(B.open)}).\n\nQuer que o VR comece a contar em ${shortDate(date)}? Os gastos desde esse dia passam a sair do disponível. Depois confira com o saldo do cartão para acertar o “já tinha”.`, ok: `Contar desde ${shortDate(date).slice(0, 5)}`, cancel: 'Deixar como está', icon: 'wallet' });
+    if (!ok) return false;
+    for (const x of B.srcs) if (x.start > date) x.start = date;
+    save(); render(); toast(`O VR agora conta desde ${shortDate(date)}`);
+    return true;
   }
   // ----- disponível para gastar (o mesmo dos tijolinhos) -----
   function availableToSpend(scope = 'cash') {
@@ -5421,6 +5432,7 @@
     rows.push({ ic: 'wallet', label: 'Já tinha no cartão', value: fmt(B.open), hint: `em ${shortDate(B.start)}, quando o app começou a contar · toque para mudar`, edit: toRenda });
     const lastRec = B.rec.slice(-3).reverse().map(x => `${shortDate(x.d)} ${fmt(x.v)}`).join(' · ');
     rows.push({ ic: 'trend', label: `Recarga${B.rec.length === 1 ? '' : 's'} desde ${shortDate(B.start)}`, value: `+ ${fmt(B.recTotal)}`, hint: `${lastRec || 'nenhuma recarga ainda'} · cai todo dia ${src.payday} · toque para mudar`, edit: toRenda });
+    if (B.preN) rows.push({ ic: 'cal', label: `Gastos antes de ${shortDate(B.start)}`, value: 'não contam', hint: `${fmt(B.pre)} em ${B.preN} gasto${B.preN > 1 ? 's' : ''} desde ${shortDate(B.preFirst)}: já estão dentro do “já tinha” · toque para contar desde ${shortDate(B.preFirst).slice(0, 5)}`, edit: async () => { if (await vrAskFrom(B.preFirst)) infoRefresh?.(); return false; } });
     rows.push({ ic: 'cart', label: `Gastos no VR desde ${shortDate(B.start)}`, value: `− ${fmt(B.spent)}`, hint: `${B.back ? `voltou ${fmt(B.back)} de estorno · ` : ''}toque para ver os gastos`, edit: toList });
     rows.push({ ic: 'wallet', label: 'Disponível no VR', value: `${B.avail < 0 ? '−' : ''}${fmt(Math.abs(B.avail))}`, hint: B.avail > 0 ? `${fmt(B.perDay)} por dia até a próxima recarga (${shortDate(B.next)}, ${B.daysTo} dia${B.daysTo > 1 ? 's' : ''}) · plano: ${fmt(B.refDay)}/dia` : 'o VR acabou até a próxima recarga' });
     // conferir com o cartão: não muda o saldo, só mostra quanto falta lançar
@@ -5560,7 +5572,7 @@
   let toastT;
   function toast(msg) {
     const el = $('#toast'); el.textContent = msg; el.classList.remove('hidden');
-    clearTimeout(toastT); toastT = setTimeout(() => el.classList.add('hidden'), 2800);
+    clearTimeout(toastT); toastT = setTimeout(() => el.classList.add('hidden'), Math.max(2800, String(msg).length * 55));
   }
 
   if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.Android) navigator.serviceWorker.register('sw.js').catch(() => {});
