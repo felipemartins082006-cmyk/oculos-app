@@ -1820,7 +1820,7 @@
 
   // volta o app ao estado de recém-instalado (nada de dados pessoais fica no celular)
   $('#wipe-all').addEventListener('click', async () => {
-    if (!(await ask({ title: 'Apagar tudo deste celular?', text: 'Todos os painéis, contas, lançamentos, parcelas, assinaturas, rendas, investimentos, aparência e preferências serão apagados, e o backup automático é desligado. O app fica como recém-instalado.\n\nOs arquivos de backup que você já salvou não são apagados. Não dá para desfazer.', ok: 'Apagar tudo', danger: true }))) return;
+    if (!(await ask({ title: 'Apagar tudo deste aparelho?', text: 'Todos os painéis, contas, lançamentos, parcelas, assinaturas, rendas, investimentos, aparência e preferências serão apagados, e o backup automático é desligado. O app fica como recém-instalado.\n\nOs arquivos de backup que você já salvou não são apagados. Não dá para desfazer.', ok: 'Apagar tudo', danger: true }))) return;
     if (!(await ask({ title: 'Tem certeza?', text: 'Última confirmação: depois disso, só um arquivo de backup traz os dados de volta.', ok: 'Sim, apagar tudo', danger: true }))) return;
     try { if (window.Android?.setAutoBackup) window.Android.setAutoBackup(false); } catch (e) { /* */ }
     for (const s of spaces.list) { try { idbWall.del(s.id).catch(() => {}); } catch (e) { /* */ } delete wallCache[s.id]; }
@@ -3303,9 +3303,9 @@
   });
 
 
-  /* =================== contas: na nuvem (Google, Microsoft, e-mail) ou só neste celular =================== */
+  /* =================== contas: na nuvem (Google, Microsoft, e-mail) ou só neste aparelho =================== */
   // Toda pessoa entra com uma conta. Conta na nuvem: os dados ficam salvos na conta e também no celular
-  // (funciona sem internet e sincroniza quando a internet volta). Conta deste celular: usuário e senha locais.
+  // (funciona sem internet e sincroniza quando a internet volta). Conta deste aparelho: usuário e senha locais.
   const AUTH_KEY = STORE_KEY + ':auth', WELCOME_KEY = STORE_KEY + ':welcome', CS_KEY = STORE_KEY + ':cloudSession';
   const CLOUD = window.CLOUD_CONFIG && window.CLOUD_CONFIG.apiKey ? window.CLOUD_CONFIG : null;
   const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
@@ -3336,7 +3336,7 @@
   const userTaken = (u, except) => spaces.list.some(x => x.login && x.login.user === normUser(u) && x.id !== except);
   function pwProblem(user, pw, pw2, except) {
     if (normUser(user).length < 3) return 'O usuário precisa ter pelo menos 3 letras';
-    if (userTaken(user, except)) return 'Já existe uma conta com esse usuário neste celular';
+    if (userTaken(user, except)) return 'Já existe uma conta com esse usuário neste aparelho';
     if (String(pw).length < 4) return 'A senha precisa ter pelo menos 4 caracteres';
     if (pw !== pw2) return 'As duas senhas não são iguais';
     return '';
@@ -3376,7 +3376,7 @@
     $('#auth-cloud-back').classList.toggle('hidden', !cloudOn || !['local', 'new'].includes(m));
     $('#auth-cancel').classList.toggle('hidden', !linking);
     $('#ac-email').classList.add('hidden'); $('#ac-email-open').classList.remove('hidden'); $('#ac-msg').textContent = '';
-    $('#auth-sub').textContent = m === 'new' ? 'Conta só deste celular: usuário e senha ficam aqui' : m === 'local' ? 'Conta só deste celular (sem internet)'
+    $('#auth-sub').textContent = m === 'new' ? 'Conta só deste aparelho: usuário e senha ficam aqui' : m === 'local' ? 'Conta só deste aparelho (sem internet)'
       : linking ? 'Escolha a conta onde os dados deste painel vão ficar salvos' : m === 'unlock' ? 'Confirme que é você' : CLOUD ? 'Entre com a sua conta: seus dados ficam salvos nela' : 'Entre na sua conta';
     $('#auth-back').classList.toggle('hidden', !(m === 'new' && spaces.list.some(x => x.login)));
     if (m === 'new') { $('#an-name').value = ''; $('#an-user').value = ''; $('#an-pw').value = ''; $('#an-pw2').value = ''; }
@@ -3415,7 +3415,7 @@
     if (ch === 'fatura') { go('importar'); toast('Escolha o banco e o arquivo da fatura'); }
     if (ch instanceof File) { const d = parseBackup(await ch.text().catch(() => '')); if (!d) { toast('Esse arquivo não é um backup do app'); return; } await restoreBackup(d, { forceMerge: true, into: spaces.active }); cloudDirty(); }
   }
-  // ---- conta deste celular ----
+  // ---- conta deste aparelho ----
   $('#auth-login').addEventListener('submit', async e => {
     e.preventDefault();
     const u = normUser($('#al-user').value), pw = $('#al-pw').value, sp = spaces.list.find(x => x.login?.user === u);
@@ -3446,9 +3446,9 @@
   $('#auth-forgot').addEventListener('click', async () => {
     const u = normUser($('#al-user').value), sp = spaces.list.find(x => x.login?.user === u);
     const ch = await new Promise(res => openPicker('Esqueci a senha', (body, done) => {
-      body.innerHTML = `<p class="restore-q">A senha da conta deste celular não dá para recuperar. Você pode:</p>
+      body.innerHTML = `<p class="restore-q">A senha da conta deste aparelho não dá para recuperar. Você pode:</p>
         <label class="restore-opt"><input type="file" class="hidden" id="forgot-file"><b>Abrir um arquivo de backup</b><small>Os dados do backup entram como um painel novo, sem senha. Depois você cria uma conta para ele em Mais.</small></label>
-        ${sp ? `<button type="button" class="restore-opt danger" data-m="del"><b>Apagar a conta “${esc(sp.name)}”</b><small>Apaga deste celular os dados dessa conta. Não dá para desfazer.</small></button>` : `<p class="restore-q">Para apagar uma conta, digite o usuário dela antes de tocar em “Esqueci a senha”.</p>`}`;
+        ${sp ? `<button type="button" class="restore-opt danger" data-m="del"><b>Apagar a conta “${esc(sp.name)}”</b><small>Apaga deste aparelho os dados dessa conta. Não dá para desfazer.</small></button>` : `<p class="restore-q">Para apagar uma conta, digite o usuário dela antes de tocar em “Esqueci a senha”.</p>`}`;
       body.querySelector('#forgot-file').addEventListener('change', ev => { const f = ev.target.files[0]; if (f) done(f); });
       body.onclick = ev => { const b = ev.target.closest('[data-m]'); if (b) done(b.dataset.m); };
     }).then(res));
@@ -3462,7 +3462,7 @@
       return;
     }
     if (ch === 'del' && sp) {
-      if (!(await ask({ title: `Apagar a conta “${sp.name}”?`, text: 'Todos os lançamentos, contas, rendas e investimentos dela serão apagados deste celular. Os arquivos de backup já salvos continuam onde estão.', ok: 'Apagar conta', danger: true }))) return;
+      if (!(await ask({ title: `Apagar a conta “${sp.name}”?`, text: 'Todos os lançamentos, contas, rendas e investimentos dela serão apagados deste aparelho. Os arquivos de backup já salvos continuam onde estão.', ok: 'Apagar conta', danger: true }))) return;
       try { localStorage.removeItem(spaceKey(sp.id)); prefKeys(sp.id).forEach(k => localStorage.removeItem(k)); localStorage.removeItem(themeKey(sp.id)); } catch (e) { /* */ }
       spaces.list = spaces.list.filter(x => x.id !== sp.id);
       if (!spaces.list.length) spaces.list.push({ id: 'main', name: 'Meu painel', color: SPACE_COLORS[0] });
@@ -3683,14 +3683,14 @@
         <button class="cta" data-acct="out">Sair da conta</button>
         <p class="restore-note">Seus dados ficam no celular e na sua conta. Entre com a mesma conta em outro celular ou pelo site e tudo aparece lá.</p>`;
     } else if (sp.login) {
-      el.innerHTML = `<div class="acct-who">${av}<span class="grow"><b>${esc(sp.name)}</b><small>Usuário: ${esc(sp.login.user)} · conta só deste celular</small></span></div>
+      el.innerHTML = `<div class="acct-who">${av}<span class="grow"><b>${esc(sp.name)}</b><small>Usuário: ${esc(sp.login.user)} · conta só deste aparelho</small></span></div>
         ${CLOUD ? '<button class="cta" data-acct="link">Salvar na nuvem (Google ou e-mail)</button>' : ''}
         ${stepsHtml(sp)}
         <div class="acct-acts"><button class="ghost small" data-acct="pw">Trocar senha</button><button class="ghost small" data-acct="out">Sair da conta</button></div>
-        <p class="restore-note">A senha fica só neste celular. ${CLOUD ? 'Ligando a uma conta na nuvem, os dados ficam salvos nela e aparecem em qualquer celular.' : 'Guarde o arquivo de backup em lugar seguro.'}</p>`;
+        <p class="restore-note">A senha fica só neste aparelho. ${CLOUD ? 'Ligando a uma conta na nuvem, os dados ficam salvos nela e aparecem em qualquer celular.' : 'Guarde o arquivo de backup em lugar seguro.'}</p>`;
     } else {
       el.innerHTML = `<p class="acct-note">Este painel ainda não tem conta.</p>
-        ${CLOUD ? '<button class="cta" data-acct="link">Entrar com Google ou e-mail</button>' : ''}<button class="${CLOUD ? 'ghost' : 'cta'}" data-acct="new">Criar conta só deste celular</button>`;
+        ${CLOUD ? '<button class="cta" data-acct="link">Entrar com Google ou e-mail</button>' : ''}<button class="${CLOUD ? 'ghost' : 'cta'}" data-acct="new">Criar conta só deste aparelho</button>`;
     }
     el.querySelectorAll('[data-acct]').forEach(b => b.addEventListener('click', () => acctAction(b.dataset.acct)));
     el.querySelectorAll('[data-step]').forEach(b => b.addEventListener('click', () => toggleStep(b.dataset.step)));
@@ -3789,7 +3789,7 @@
       f.addEventListener('submit', async e => { e.preventDefault(); if (await totpOk(secret, inp.value)) done({ secret }); else { inp.value = ''; inp.focus(); toast('Código incorreto. Use o código que está aparecendo agora no app.'); } });
     });
   }
-  // código por e-mail (pelo serviço EmailJS, configurado uma vez neste celular)
+  // código por e-mail (pelo serviço EmailJS, configurado uma vez neste aparelho)
   const MAIL_KEY = STORE_KEY + ':emailjs';
   const mailCfg = () => { try { const c = JSON.parse(localStorage.getItem(MAIL_KEY)); return c?.service && c?.template && c?.key ? c : null; } catch (e) { return null; } };
   const validEmail = e => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(e || '').trim());
@@ -3845,7 +3845,7 @@
   async function configMail() {
     const c = mailCfg() || {};
     if (!(await ask({ title: 'Envio de e-mail (EmailJS)', icon: 'mail', ok: 'Continuar',
-      text: 'Para o app mandar o código, use uma conta grátis do EmailJS (emailjs.com):\n\n1. Em Email Services, conecte seu Gmail → copie o Service ID.\n2. Em Email Templates, crie um modelo: em “To Email” escreva {{to_email}} e no texto use {{code}} → copie o Template ID.\n3. Em Account, copie a Public Key.\n\nAs chaves ficam salvas só neste celular.' }))) return false;
+      text: 'Para o app mandar o código, use uma conta grátis do EmailJS (emailjs.com):\n\n1. Em Email Services, conecte seu Gmail → copie o Service ID.\n2. Em Email Templates, crie um modelo: em “To Email” escreva {{to_email}} e no texto use {{code}} → copie o Template ID.\n3. Em Account, copie a Public Key.\n\nAs chaves ficam salvas só neste aparelho.' }))) return false;
     const service = await askText({ title: 'Service ID', icon: 'mail', ok: 'Próximo', input: { value: c.service || '', placeholder: 'service_xxxxxxx' } }); if (!service) return false;
     const template = await askText({ title: 'Template ID', icon: 'mail', ok: 'Próximo', input: { value: c.template || '', placeholder: 'template_xxxxxxx' } }); if (!template) return false;
     const key = await askText({ title: 'Public Key', icon: 'mail', ok: 'Salvar', input: { value: c.key || '', placeholder: 'chave pública da conta' } }); if (!key) return false;
@@ -4231,7 +4231,7 @@
     return openPicker('Como restaurar?', (body, done) => {
       body.innerHTML = `<p class="restore-q">${text}</p>
         <button type="button" class="restore-opt" data-m="merge"><b>Juntar com o que já tenho</b><small>Só acrescenta o que falta (assinaturas, parcelas, lançamentos…). Nada daqui é apagado.</small></button>
-        <button type="button" class="restore-opt danger" data-m="replace"><b>Substituir tudo</b><small>Apaga o que está neste celular e deixa exatamente como no backup.</small></button>`;
+        <button type="button" class="restore-opt danger" data-m="replace"><b>Substituir tudo</b><small>Apaga o que está neste aparelho e deixa exatamente como no backup.</small></button>`;
       body.onclick = e => { const b = e.target.closest('[data-m]'); if (b) done(b.dataset.m); };
     });
   }
@@ -4262,7 +4262,7 @@
       }
       const when = d.exportedAt ? ` de ${fmtWhen(d.exportedAt)}` : '';
       const what = d.spaces.map(s => `${d.spaces.length > 1 ? `• ${s.name}: ` : ''}${dataSummary(s.data).join(', ') || 'vazio'}`).join('\n');
-      if (!(await ask({ title: 'Restaurar este backup?', text: `Backup${when}${d.spaces.length > 1 ? ` com ${d.spaces.length} painéis` : ''}:\n${what}\n\nTudo o que está neste celular agora será substituído.`, ok: 'Restaurar', danger: true, icon: 'file' }))) return;
+      if (!(await ask({ title: 'Restaurar este backup?', text: `Backup${when}${d.spaces.length > 1 ? ` com ${d.spaces.length} painéis` : ''}:\n${what}\n\nTudo o que está neste aparelho agora será substituído.`, ok: 'Restaurar', danger: true, icon: 'file' }))) return;
       for (const s of spaces.list) { try { localStorage.removeItem(spaceKey(s.id)); } catch (err) { /* */ } }
       spaces = { active: d.spaces.some(s => s.id === d.active) ? d.active : d.spaces[0].id, list: d.spaces.map(s => ({ id: s.id, name: s.name, color: s.color || SPACE_COLORS[0], ...(s.login ? { login: s.login } : {}), ...(s.cloud ? { cloud: s.cloud, sec: s.sec } : {}) })) };
       setUnlocked(unlockedIds().filter(x => d.spaces.some(s => s.id === x)));
@@ -5333,18 +5333,17 @@
   $('#ac-ms').classList.toggle('hidden', !(CLOUD?.microsoft && !window.Android));
   $('#ac-google').classList.toggle('hidden', !!(window.Android && !window.Android.googleSignIn));
   if (CLOUD) cloudInit().catch(() => {});
-  // site aberto no computador: por enquanto o app é feito para celular
-  try {
-    if (!window.Android && matchMedia('(min-width: 900px) and (pointer: fine)').matches && !sessionStorage.getItem('financas-desk-ok')) {
-      const url = location.href.split('#')[0].split('?')[0];
-      const el = document.createElement('div'); el.className = 'desk'; el.id = 'desk';
-      el.innerHTML = `<div class="desk-box"><h2>Abra no celular</h2><p>Por enquanto o Finanças Martins é feito para celular. Aponte a câmera para o código e entre com a mesma conta: seus dados aparecem lá.</p>
-        <div class="otp-qr desk-qr">${qrSvg(url)}</div><small>${esc(url.replace(/^https?:\/\//, ''))}</small>
-        <button type="button" class="ghost" id="desk-go">Continuar no computador mesmo assim</button></div>`;
-      document.body.appendChild(el);
-      $('#desk-go').addEventListener('click', () => { try { sessionStorage.setItem('financas-desk-ok', '1'); } catch (e) {} el.remove(); });
+  // computador: a rodinha do mouse desliza as fileiras que andam para o lado (filtros, categorias, contas)
+  document.addEventListener('wheel', ev => {
+    if (ev.ctrlKey || Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) return;
+    for (let el = ev.target; el && el !== document.body; el = el.parentElement) {
+      if (el.scrollWidth > el.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(el).overflowX) && el.scrollHeight <= el.clientHeight + 2) {
+        const max = el.scrollWidth - el.clientWidth;
+        if ((ev.deltaY > 0 && el.scrollLeft >= max - 1) || (ev.deltaY < 0 && el.scrollLeft <= 0)) return;
+        el.scrollLeft += ev.deltaY; ev.preventDefault(); return;
+      }
     }
-  } catch (e) {}
+  }, { passive: false });
   setTimeout(() => window.appNotifs(), 900);
   loadWalls();
   setTimeout(() => runAutoBackup(false), 1200);

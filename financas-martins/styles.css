@@ -1435,11 +1435,31 @@ html.auth-open #toast { z-index: 95; }
 
 .auto-tag.notif { background: rgba(157,184,255,.16); color: #9db8ff; }
 
-/* computador: aviso para abrir no celular */
-.desk { position: fixed; inset: 0; z-index: 120; background: var(--bg); display: grid; place-items: center; padding: 24px; }
-.desk-box { max-width: 380px; text-align: center; display: flex; flex-direction: column; gap: 14px; align-items: center; }
-.desk-box h2 { margin: 0; font-size: 26px; }
-.desk-box p { margin: 0; color: var(--text-2); line-height: 1.5; }
-.desk-box small { color: var(--muted); word-break: break-all; }
-.desk-qr { width: 200px; background: #fff; border-radius: 16px; padding: 10px; }
-.desk-qr svg { display: block; width: 100%; height: auto; }
+/* ---------- computador: menu na lateral, conteúdo mais largo, janelas no meio ---------- */
+@media (min-width: 1024px) {
+  body { padding-left: 232px; padding-bottom: 48px; }
+  main { max-width: 780px; padding-top: 8px; }
+  .top { padding: 22px max(20px, calc((100% - 780px) / 2 + 16px)) 12px; }
+  .dock {
+    left: 16px; top: 16px; bottom: 16px; right: auto; width: 200px; height: auto; max-width: none; margin: 0;
+    display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 18px 12px; border-radius: 24px;
+  }
+  .dock::before { order: -2; content: "Finanças Martins"; font-weight: 800; font-size: 15px; letter-spacing: -.01em; padding: 0 12px 14px; }
+  .dock button { flex-direction: row; justify-content: flex-start; gap: 12px; font-size: 14.5px; padding: 11px 12px; border-radius: 14px; }
+  .dock button:hover { background: rgba(255,255,255,.06); color: var(--text); }
+  .dock button.active { background: rgba(255,255,255,.08); }
+  .dock .dock-add { order: -1; width: auto; height: auto; margin: 0 0 12px; transform: none; justify-content: center; border-radius: 14px; padding: 12px; font-weight: 800; color: #0b1a10; }
+  .dock .dock-add::after { content: "Registrar"; font-size: 15px; }
+  .dock .dock-add svg { width: 20px; height: 20px; }
+  .dock .dock-add:active { transform: scale(.97); }
+  .dock .dock-add:hover { background: var(--grad-cta); filter: brightness(1.06); }
+  .toast { bottom: 28px; margin-left: 116px; }
+  .selbar { left: 248px; bottom: 20px; max-width: 640px; }
+  .sticky-actions { bottom: 0; }
+  .sheet { top: 50%; bottom: auto; transform: translate(calc(-50% + 116px), -50%); width: min(560px, calc(100% - 280px)); max-height: 88vh; border: 1px solid var(--line); border-radius: 26px; padding-bottom: 18px; animation: pop2 .2s cubic-bezier(.2, .9, .3, 1.1); }
+  .grip { display: none; }
+  .hint { display: none; }
+  .acct-strip, .stories, .chips, .pick-row, .pocket-strip, .themes { scroll-snap-type: none; }
+}
+@keyframes pop2 { from { opacity: 0; transform: translate(calc(-50% + 116px), -47%) scale(.97); } }
+@media (min-width: 1024px) { html[data-theme="light"] .dock::before { color: var(--text); } }

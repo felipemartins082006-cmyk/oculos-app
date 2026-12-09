@@ -1,8 +1,8 @@
 # Finanças Martins
 
-App de finanças pessoais para celular. Funciona como **APK no Android** e como **site** no navegador do
-celular (Android e iPhone). Cada pessoa entra com uma conta: **Google**, **qualquer e-mail** (Gmail, UOL,
-Outlook...) ou uma **conta só deste celular**, que não precisa de internet.
+App de finanças pessoais. Funciona como **APK no Android** e como **site** no navegador do celular
+(Android e iPhone) e do **computador**. Cada pessoa entra com uma conta: **Google**, **qualquer e-mail** (Gmail, UOL,
+Outlook...) ou uma **conta só deste aparelho**, que não precisa de internet.
 
 É um app web instalável: abra o endereço no celular e toque em **Instalar** (Android/Chrome) ou em
 **Compartilhar → Adicionar à Tela de Início** (iPhone/Safari). Depois ele abre pelo ícone, em tela cheia, como aplicativo.
@@ -12,7 +12,7 @@ Outlook...) ou uma **conta só deste celular**, que não precisa de internet.
 - **Login é o novo normal**: toda pessoa tem conta. Na abertura:
   - **Entrar com Google** ou **Entrar com e-mail** (Gmail, UOL, Outlook, qualquer um): os dados ficam
     guardados na conta, na nuvem do Google (Firebase). Entrou em outro celular ou no site, está tudo lá.
-  - **Conta só deste celular**: usuário e senha, sem internet, como na 5.3.
+  - **Conta só deste aparelho**: usuário e senha, sem internet, como na 5.3.
   - Depois de entrar, quem está começando escolhe: **enviar uma fatura**, **restaurar um backup antigo** ou
     **começar do zero**. Importar fatura e backup continua igual, a qualquer momento.
 - **Funciona com e sem internet**: o celular é a cópia principal. Sem internet, tudo que você faz fica
@@ -28,10 +28,10 @@ Outlook...) ou uma **conta só deste celular**, que não precisa de internet.
 - **Fotos nos gastos**: no botão de câmera ao registrar (ou na ficha do lançamento), tire uma foto do que
   comprou, do recibo ou do lugar, ou escolha da galeria. A foto é reduzida (uns 20 KB), fica no celular,
   vai para a conta na nuvem e entra no backup.
-- **Site só para celular**: aberto no computador, o site mostra um código QR para abrir no celular
-  (dá para continuar no computador mesmo assim).
-- **Ligar a nuvem**: veja [GUIA-NUVEM.md](GUIA-NUVEM.md). Enquanto `cloud-config.js` estiver vazio, o app
-  oferece só a conta deste celular.
+- **Site também no computador**: em tela grande, o menu vai para a lateral, o conteúdo fica mais largo e
+  as janelas abrem no meio da tela. A rodinha do mouse desliza as fileiras de filtros. Entre com a mesma
+  conta Google ou e-mail e os dados são os mesmos do celular.
+- **Ligar a nuvem**: veja [GUIA-NUVEM.md](GUIA-NUVEM.md). A nuvem já está ligada (projeto `financas-martins`).
 
 ## Instalar no Android (APK)
 
@@ -291,7 +291,7 @@ e acesse http://localhost:8000. No GitHub Pages, fica em `/financas-martins/`.
 
 ## Arquivos
 
-- `index.html`, `styles.css`: telas e visual (só celular: abas embaixo, uma coluna, tema claro e escuro)
+- `index.html`, `styles.css`: telas e visual (celular: abas embaixo; computador: menu na lateral; tema claro e escuro)
 - `manifest.webmanifest`, `sw.js`, `icon-*.png`: instalação na tela inicial e abertura sem internet
 - `app.js`: dados, painel, registro manual, importação e ajustes
 - `parsers.js`: leitura dos extratos (OFX, CSV/TXT, Excel via SheetJS, PDF via pdf.js)
