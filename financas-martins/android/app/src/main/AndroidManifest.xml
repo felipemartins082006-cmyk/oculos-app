@@ -16,15 +16,6 @@
       android:supportsRtl="true"
       android:theme="@style/Theme.Financas">
     <!-- Registro automático: lê as notificações de compra dos bancos (a pessoa liga nas configurações) -->
-    <service
-        android:name=".PurchaseListener"
-        android:exported="false"
-        android:label="@string/app_name"
-        android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-      <intent-filter>
-        <action android:name="android.service.notification.NotificationListenerService" />
-      </intent-filter>
-    </service>
     <provider
         android:name="androidx.core.content.FileProvider"
         android:authorities="${applicationId}.fotos"

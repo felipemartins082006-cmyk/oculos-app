@@ -396,8 +396,12 @@ class MainActivity : FragmentActivity() {
 
     // Registro automático pelas notificações do banco
     @JavascriptInterface
-    fun notifStatus(): String =
-        if (androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(this@MainActivity).contains(packageName)) "on" else "off"
+    fun notifStatus(): String {
+      // versão "normal" do APK: não tem o leitor de notificações
+      val has = runCatching { packageManager.getServiceInfo(android.content.ComponentName(this@MainActivity, PurchaseListener::class.java), 0) }.isSuccess
+      if (!has) return "none"
+      return if (androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(this@MainActivity).contains(packageName)) "on" else "off"
+    }
 
     @JavascriptInterface
     fun openNotifSettings() {

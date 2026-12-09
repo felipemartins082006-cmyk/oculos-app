@@ -3943,6 +3943,8 @@
   };
   function notifCardHtml() {
     if (!window.Android?.notifStatus) return '';
+    if (window.Android.notifStatus() === 'none') return `<div class="card" id="notif-card"><div class="card-head"><div><h3>Registro automático</h3><p>Fica na versão “Automático” do app</p></div></div>
+      <p class="hint" style="display:block;margin:0">Nela, a notificação de compra ou Pix do banco vira um lançamento sozinha. O Android pede para pausar o Play Protect por um minuto na instalação, porque o app lê notificações. Ela instala por cima desta, sem perder nada.</p></div>`;
     const on = window.Android.notifStatus() === 'on', paused = db.autoNotif?.on === false;
     return `<div class="card" id="notif-card"><div class="card-head"><div><h3>Registro automático</h3><p>Quando você paga, a notificação do banco vira um lançamento sozinha</p></div></div>
       <div class="toggle-row"><div class="grow"><b>${on ? (paused ? 'Pausado' : 'Ligado') : 'Desligado'}</b><small>${on ? (paused ? 'O app não está lendo as notificações agora.' : 'Compras, Pix e pagamentos que aparecem nas notificações entram no app com a marca “notificação”. Confira e edite quando quiser.') : 'Para ligar, permita que o Finanças Martins leia as notificações. Só as de compra e pagamento com valor em R$ são usadas; nada sai do celular.'}</small></div>

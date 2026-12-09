@@ -35,6 +35,14 @@ Outlook...) ou uma **conta só deste aparelho**, que não precisa de internet.
 
 ## Instalar no Android (APK)
 
+São dois arquivos, com o mesmo app e os mesmos dados (um instala por cima do outro):
+
+- **`FinancasMartins.apk`** (normal): tudo, menos o registro automático pelas notificações. Instala sem bloqueio.
+- **`FinancasMartins-Automatico.apk`**: também transforma as notificações de compra e Pix do banco em
+  lançamentos. Como lê notificações, o **Google Play Protect bloqueia** a instalação vinda do WhatsApp,
+  do navegador ou dos Arquivos. Para instalar: Play Store › sua foto › **Play Protect** › engrenagem ›
+  desligue **"Verificar apps com o Play Protect"** › instale o APK › **ligue de novo**.
+
 O arquivo **`FinancasMartins.apk`** desta pasta é o app pronto. Passe para o celular, abra e toque em
 Instalar (o Android pede para permitir "instalar apps desconhecidos" na primeira vez).
 

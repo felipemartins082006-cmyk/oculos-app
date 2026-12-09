@@ -25,11 +25,20 @@ android {
     applicationId = "com.martins.financas"
     minSdk = 26
     targetSdk = 36
-    versionCode = 46
-    versionName = "6.0"
+    versionCode = 47
+    versionName = "6.0.1"
   }
 
   sourceSets { getByName("main") { assets.srcDir(webAssets) } }
+
+  // Duas versões com o mesmo app e os mesmos dados (uma instala por cima da outra):
+  // "normal" instala sem bloqueio; "auto" também lê as notificações do banco (registro automático),
+  // e por isso o Play Protect pede para ser pausado na instalação.
+  flavorDimensions += "tipo"
+  productFlavors {
+    create("normal") { dimension = "tipo"; isDefault = true }
+    create("auto") { dimension = "tipo" }
+  }
 
   // Chave fixa de assinatura: assim cada versão nova instala por cima da anterior
   // (sem precisar desinstalar nem perder os dados). É só para uso pessoal, não para a Play Store.
