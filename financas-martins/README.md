@@ -16,6 +16,7 @@ Outlook...) ou uma **conta só deste aparelho**, que não precisa de internet.
 - **Site no computador com cara de site**: menu lateral fixo, barra de topo em uma linha e o Início em grade (cartão principal ao lado da conferência, gráficos em duas colunas, contas e destaques em grade).
 - O topo ganha fundo ao rolar, e o título não fica mais por cima do conteúdo.
 - Correção: saldo zerado não aparece mais como "-R$ 0,00".
+- **6.3.1**: "Contas e cartões" saiu do Início porque confundia com o disponível no VR. As contas continuam em Mais › Contas e cartões, e quem quiser o bloco de volta liga em Mais › “Contas e cartões” no Início.
 
 ## Novidades da 6.2
 

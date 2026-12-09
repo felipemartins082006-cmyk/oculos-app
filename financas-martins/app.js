@@ -881,7 +881,9 @@
     return `<div><div class="a-type">${paidNow ? `Fatura paga em ${shortDate(last.at).slice(0, 5)}` : `Fatura desde ${shortDate(o.from).slice(0, 5)}`}</div><div class="a-val">${paidNow ? '✓ Paga' : fmt(o.total)}</div></div>`;
   }
   function renderAccounts() {
-    const strip = $('#acct-strip');
+    const strip = $('#acct-strip'), showA = showOpt('accts');
+    $('#acct-head').classList.toggle('hidden', !showA); strip.classList.toggle('hidden', !showA);
+    if (!showA) { strip.innerHTML = ''; return; }
     const cards = db.banks.map(b => {
       const now = bankNow(b);
       const isCard = b.type === 'credito';
@@ -1654,6 +1656,7 @@
     save(); $('#method-new-name').value = ''; renderMethods(); toast(`“${name}” adicionada às formas de pagamento`);
   });
   const SHOW_OPTS = [
+    ['accts', '“Contas e cartões” no Início', 'Os cartões de cada conta com o saldo e a fatura (as contas continuam em Mais › Contas e cartões)'],
     ['thermo', '“Como estão suas finanças” no Início', 'Dinheiro, VR e geral: uma frase dizendo se está indo bem e em quantos dias chega ao zero'],
     ['pillar', 'Blocos do mês no Início', 'Pilastra com o que você tem × parcelas, assinaturas e consumo'],
     ['wealth', 'Gráfico “Saldo em conta no tempo”', 'A linha de subida e descida do saldo no Início'],
@@ -3093,7 +3096,8 @@
     sl?.addEventListener('change', () => { iv.count.pct = +sl.value; save(); render(); });
   }
 
-  const showOpt = k => (db.show || {})[k] !== false;
+  const SHOW_OFF = new Set(['accts']); // começam escondidos
+  const showOpt = k => { const v = (db.show || {})[k]; return v == null ? !SHOW_OFF.has(k) : v !== false; };
   function renderInvest() {
     if (!showOpt('pat') && invTab === 'pat') invTab = 'inv';
     $('#inv-tabs').classList.toggle('hidden', !showOpt('pat'));
