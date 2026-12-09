@@ -2483,7 +2483,7 @@
     const all = db.txs.concat(virtualParcels(), virtualSubs()).filter(t => !t.off && t.bank === b.id);
     if (isCard) return r2(all.filter(t => t.date.slice(0, 7) === k && !isNeutral(t) && (t.amount < 0 || t.adj)).reduce((a, t) => a - t.amount, 0));
     const end = k === todayStr().slice(0, 7) ? todayStr() : `${k}-${pad(dimOf(k + '-01'))}`;
-    return r2((+b.initial || 0) + all.filter(t => t.date <= end).reduce((a, t) => a + t.amount, 0));
+    return r2((+b.initial || 0) + active().filter(t => t.bank === b.id && t.date <= end).reduce((a, t) => a + t.amount, 0));
   }
   // compara item a item (mesmo valor, até 3 dias de diferença)
   function reconDiff(b, k, items) {
@@ -2542,28 +2542,32 @@
   // Início: faturas (e saldos) que não batem com o banco
   function renderFatDiv() {
     const el = $('#fat-div'); if (!el) return;
-    const list = [];
-    for (const b of db.banks) for (const [k, r] of Object.entries(db.recon?.[b.id] || {})) {
-      const diff = r2(r.v - appValueFor(b, k)); if (Math.abs(diff) >= 0.01) list.push({ b, k, diff });
-    }
-    const cards = db.banks.filter(b => b.type === 'credito');
-    if (!list.length) {
-      el.innerHTML = cards.length && !Object.keys(db.recon || {}).some(id => cards.some(c => c.id === id)) ? `<button type="button" class="fd-hint" data-fd-set="${cards[0].id}">${svg('card')}<span class="grow"><b>A fatura do app bate com a do banco?</b><small>Digite o valor real da sua fatura para conferir</small></span>${svg('edit')}</button>` : '';
-    } else {
-      list.sort((a, b) => b.k.localeCompare(a.k));
-      el.innerHTML = `<div class="card fd-card"><div class="card-head"><div><h3>Divergência com o banco</h3><p>O valor real não bate com o que está no app</p></div></div>
-        ${list.slice(0, 4).map(x => `<button type="button" class="fd-row" data-fd="${x.b.id}" data-fk="${x.k}"><span class="grow"><b>${esc(acctLabel(x.b))}</b><small>${x.b.type === 'credito' ? 'fatura de ' : 'saldo de '}${mLong(x.k).toLowerCase()}</small></span><b class="${x.diff > 0 ? 'out' : 'warn'}">${x.diff > 0 ? 'faltam' : 'sobram'} ${fmt(Math.abs(x.diff))}</b></button>`).join('')}</div>`;
-    }
+    const k = todayStr().slice(0, 7), order = { conta: 0, poupanca: 0, carteira: 1, vr: 2, va: 2, credito: 3 };
+    const banks = [...db.banks].sort((a, b) => (order[a.type] ?? 1) - (order[b.type] ?? 1));
+    if (!banks.length) { el.innerHTML = ''; return; }
+    // divergências de meses anteriores que ficaram abertas também aparecem
+    const old = [];
+    for (const b of db.banks) for (const [m, r] of Object.entries(db.recon?.[b.id] || {})) if (m !== k) { const d = r2(r.v - appValueFor(b, m)); if (Math.abs(d) >= 0.01) old.push({ b, m, d }); }
+    let nDiv = old.length, nOk = 0;
+    const what = b => b.type === 'credito' ? 'Fatura' : ['vr', 'va'].includes(b.type) ? 'Saldo do vale' : 'Saldo';
+    const rows = banks.map(b => {
+      const r = reconOf(b.id, k), appV = appValueFor(b, k);
+      if (!r) return `<button type="button" class="fd-row" data-fd-set="${b.id}">${mono(b)}<span class="grow"><b>${esc(acctLabel(b))}</b><small>${what(b)} no app: ${fmt(appV)}</small></span><span class="fd-st todo">conferir</span></button>`;
+      const d = r2(r.v - appV);
+      if (Math.abs(d) < 0.01) { nOk++; return `<button type="button" class="fd-row" data-fd="${b.id}" data-fk="${k}">${mono(b)}<span class="grow"><b>${esc(acctLabel(b))}</b><small>${what(b)}: ${fmt(appV)} no app e no banco</small></span><span class="fd-st ok">✓ bate</span></button>`; }
+      nDiv++;
+      return `<button type="button" class="fd-row div" data-fd="${b.id}" data-fk="${k}">${mono(b)}<span class="grow"><b>${esc(acctLabel(b))}</b><small>${what(b)}: app ${fmt(appV)} · banco ${fmt(r.v)}</small></span><span class="fd-st ${d > 0 ? 'more' : 'less'}">${d > 0 ? 'faltam' : 'sobram'}<br>${fmt(Math.abs(d))}</span></button>`;
+    }).join('') + old.map(x => `<button type="button" class="fd-row div" data-fd="${x.b.id}" data-fk="${x.m}">${mono(x.b)}<span class="grow"><b>${esc(acctLabel(x.b))}</b><small>${what(x.b)} de ${mLong(x.m).toLowerCase()}</small></span><span class="fd-st ${x.d > 0 ? 'more' : 'less'}">${x.d > 0 ? 'faltam' : 'sobram'}<br>${fmt(Math.abs(x.d))}</span></button>`).join('');
+    const sub = nDiv ? `${nDiv} com divergência · toque para ajustar até zerar` : nOk === banks.length ? 'Tudo bate com o banco este mês' : 'Digite o valor real de cada conta e cartão';
+    let open = !!nDiv; try { if (!nDiv) open = localStorage.getItem(STORE_KEY + ':fdOpen') === '1'; } catch (e) {}
+    el.innerHTML = `<details class="card fd-card ${nDiv ? 'has-div' : ''}" ${open ? 'open' : ''}><summary class="card-head"><div><h3>${nDiv ? 'Divergência com o banco' : 'Conferir com o banco'}</h3><p>${sub}</p></div>${nDiv ? `<span class="fd-count">${nDiv}</span>` : ''}</summary>${rows}</details>`;
+    el.querySelector('details').addEventListener('toggle', ev => { if (!nDiv) try { localStorage.setItem(STORE_KEY + ':fdOpen', ev.target.open ? '1' : '0'); } catch (e) {} });
     el.querySelectorAll('[data-fd]').forEach(x => x.addEventListener('click', () => openFocus({ kind: 'bank', id: x.dataset.fd, month: x.dataset.fk })));
-    el.querySelectorAll('[data-fd-set]').forEach(x => x.addEventListener('click', async () => {
-      let id = x.dataset.fdSet;
-      if (cards.length > 1) { id = await pickChoice('Qual cartão?', cards.map(c => ({ id: c.id, label: acctLabel(c) })), id); if (!id) return; }
-      openFocus({ kind: 'bank', id }); reconAction('type');
-    }));
+    el.querySelectorAll('[data-fd-set]').forEach(x => x.addEventListener('click', () => reconAction('type', x.dataset.fdSet, k)));
   }
   // quadro de divergência: completar com o que faltou ou zerar com um ajuste
-  const fixBtns = (diff, isCard) => `<div class="rc-fix"><small>${diff > 0 ? `Faltam <b>${fmt(diff)}</b> no app.` : `Sobram <b>${fmt(-diff)}</b> no app.`} Complete com o que faltou ou zere com um ajuste.</small>
-      <div class="recon-btns"><button type="button" class="ghost small" data-rc="comp">${diff > 0 ? 'Complementar' : 'Abater'}</button><button type="button" class="cta small" data-rc="zero">Zerar diferença</button></div></div>`;
+  const fixBtns = (diff, isCard) => `<div class="rc-fix"><small>${isCard ? (diff > 0 ? `Faltam <b>${fmt(diff)}</b> de gastos no app.` : `Sobram <b>${fmt(-diff)}</b> de gastos no app.`) : (diff > 0 ? `O banco tem <b>${fmt(diff)}</b> a mais que o app.` : `O app tem <b>${fmt(-diff)}</b> a mais que o banco.`)} Complete com o que faltou ou zere com um ajuste.</small>
+      <div class="recon-btns"><button type="button" class="ghost small" data-rc="comp">${isCard ? (diff > 0 ? 'Complementar' : 'Abater') : (diff > 0 ? 'Lançar entrada' : 'Lançar gasto')}</button><button type="button" class="cta small" data-rc="zero">Zerar diferença</button></div></div>`;
   // fatura anexada: cada compra vira um tijolinho de acordo com a situação
   function renderReconItems(b, k, r, d, appV, bankV) {
     const isCard = b.type === 'credito', A = x => Math.abs(x.amount);
@@ -2599,38 +2603,41 @@
     </div>`;
     $('#focus-recon').onclick2 = { d };
   }
-  async function reconAction(act) {
-    const b = bankById(focus?.id); if (!b) return;
-    const isCard = b.type === 'credito', k = focus.month;
+  async function reconAction(act, bankId = focus?.id, month = focus?.month) {
+    const b = bankById(bankId); if (!b) return;
+    const isCard = b.type === 'credito', k = month || todayStr().slice(0, 7), isVR = ['vr', 'va'].includes(b.type);
     db.recon ||= {}; db.recon[b.id] ||= {};
     if (act === 'type') {
       const cur = reconOf(b.id, k);
-      const v = await openDlg({ title: isCard ? `Fatura de ${mLong(k).toLowerCase()} no banco` : `Saldo no banco`, text: isCard ? 'Quanto o app do banco mostra de fatura neste mês?' : `Quanto o app do banco mostra de saldo${k === todayStr().slice(0, 7) ? ' agora' : ` no fim de ${mLong(k).toLowerCase()}`}?`, icon: 'bank', ok: 'Conferir', input: { value: cur ? (+cur.v).toFixed(2).replace('.', ',') : '', placeholder: '0,00', mode: 'decimal' } });
+      const v = await openDlg({ title: isCard ? `Fatura de ${mLong(k).toLowerCase()} no banco` : `Saldo no banco`, text: isCard ? 'Quanto o app do banco mostra de fatura neste mês?' : `Quanto o app ${isVR ? 'do vale' : 'do banco'} mostra de saldo${k === todayStr().slice(0, 7) ? ' agora' : ` no fim de ${mLong(k).toLowerCase()}`}?`, icon: 'bank', ok: 'Conferir', input: { value: cur ? (+cur.v).toFixed(2).replace('.', ',') : '', placeholder: '0,00', mode: 'decimal' } });
       if (typeof v !== 'string') return;
       const n = Parsers.parseAmount(v); if (!isFinite(n)) { toast('Valor inválido'); return; }
       db.recon[b.id][k] = { v: isCard ? Math.abs(n) : n, at: new Date().toISOString(), ...(cur?.items ? { items: cur.items, file: cur.file } : {}) };
-      save(); renderFocus(); return;
+      save(); renderFocus(); renderFatDiv();
+      const left = r2(db.recon[b.id][k].v - appValueFor(b, k));
+      if (!focus && Math.abs(left) < 0.01) toast(`${acctLabel(b)}: bate com o ${isVR ? 'vale' : 'banco'}`);
+      return;
     }
-    if (act === 'del') { delete db.recon[b.id][k]; save(); renderFocus(); toast('Conferência apagada'); return; }
+    if (act === 'del') { delete db.recon[b.id][k]; save(); renderFocus(); renderFatDiv(); toast('Conferência apagada'); return; }
     if (act === 'zero' || act === 'comp') {
       const r = reconOf(b.id, k); if (!r) return;
       const diff = r2(r.v - appValueFor(b, k)); if (Math.abs(diff) < 0.01) return;
       // fatura: a mais no banco = gasto que faltou (saída); a mais no app = abatimento (entrada no cartão)
       // conta: a mais no banco = entrada; a mais no app = saída
       const sign = isCard ? (diff > 0 ? -1 : 1) : (diff > 0 ? 1 : -1);
-      let v = Math.abs(diff), desc = isCard ? 'Ajuste da fatura (diferença com o banco)' : 'Ajuste do saldo (diferença com o banco)';
+      let v = Math.abs(diff), desc = isCard ? 'Ajuste da fatura (diferença com o banco)' : isVR ? 'Ajuste do saldo do vale' : 'Ajuste do saldo (diferença com o banco)';
       if (act === 'comp') {
         const a = await openDlg({ title: diff > 0 ? 'O que faltou?' : 'Abater do app', text: `Quanto você quer ${diff > 0 ? 'completar' : 'abater'}? A diferença é de ${fmt(Math.abs(diff))}; pode lançar só uma parte.`, icon: 'card', ok: 'Continuar', input: { value: v.toFixed(2).replace('.', ','), mode: 'decimal' } });
         if (typeof a !== 'string') return;
         const n = Math.abs(Parsers.parseAmount(a)); if (!isFinite(n) || !n) { toast('Valor inválido'); return; }
-        const nm = await openDlg({ title: 'Nome do lançamento', text: diff > 0 ? 'Ex.: compra esquecida, IOF, juros, anuidade.' : 'Ex.: estorno, desconto, compra cancelada.', icon: 'edit', ok: 'Lançar', input: { value: diff > 0 ? 'Compra que faltou' : 'Estorno', placeholder: 'Nome' } });
+        const nm = await openDlg({ title: 'Nome do lançamento', text: isCard ? (diff > 0 ? 'Ex.: compra esquecida, IOF, juros, anuidade.' : 'Ex.: estorno, desconto, compra cancelada.') : (sign > 0 ? 'Ex.: Pix recebido, rendimento, estorno, recarga do vale.' : 'Ex.: gasto esquecido, tarifa, saque.'), icon: 'edit', ok: 'Lançar', input: { value: isCard ? (diff > 0 ? 'Compra que faltou' : 'Estorno') : (sign > 0 ? 'Entrada que faltou' : 'Gasto que faltou'), placeholder: 'Nome' } });
         if (typeof nm !== 'string') return;
         v = n; desc = nm.trim().slice(0, 60) || desc;
       }
       const today = todayStr(), date = k === today.slice(0, 7) ? today : `${k}-${pad(dimOf(k + '-01'))}`;
       const amount = r2(sign * v);
-      db.txs.push({ id: uid(), date, time: null, amount, desc, cat: amount < 0 ? guessCat(desc, amount, b.type) : 'outros', bank: b.id, source: 'ajuste', adj: true, createdAt: new Date().toISOString() });
-      save(); render(); renderFocus();
+      db.txs.push({ id: uid(), date, time: null, amount, desc, cat: amount < 0 ? guessCat(desc, amount, b.type) : 'outros', bank: b.id, source: 'ajuste', adj: true, ...(isVR ? { method: b.type } : {}), createdAt: new Date().toISOString() });
+      save(); render(); renderFocus(); renderFatDiv();
       const left = r2(r.v - appValueFor(b, k));
       toast(Math.abs(left) < 0.01 ? 'Diferença zerada: o app bate com o banco' : `Lançado ${fmt(v)} · ainda falta ${fmt(Math.abs(left))}`);
       return;
@@ -5277,7 +5284,7 @@
         ...(b.type === 'credito' ? [cardPaidNow(b)
           ? { label: 'Desfazer “fatura paga”', fn: () => { closeInfo(); cycleAction('undo', id); } }
           : { label: `Já paguei a fatura (${fmt(cardOpen(id).total)})`, cls: 'cta', fn: () => { closeInfo(); cycleAction('paid', id); } }] : []),
-        ...(b.type === 'credito' ? [{ label: 'Valor real da fatura', fn: () => { closeInfo(); openFocus({ kind: 'bank', id }); reconAction('type'); } }] : []),
+        { label: b.type === 'credito' ? 'Valor real da fatura' : 'Saldo real no banco', fn: () => { closeInfo(); openFocus({ kind: 'bank', id }); reconAction('type'); } },
         { label: 'Excluir conta', cls: 'ghost danger', fn: async () => {
           const n = db.txs.filter(t => t.bank === id).length;
           if (!(await ask({ title: `Excluir “${acctLabel(b)}”?`, text: n ? `Os ${n} lançamentos dessa conta também serão apagados. Não dá para desfazer.` : 'Não dá para desfazer.', ok: 'Excluir', danger: true }))) return;

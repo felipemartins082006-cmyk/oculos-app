@@ -7,6 +7,15 @@ Outlook...) ou uma **conta só deste aparelho**, que não precisa de internet.
 É um app web instalável: abra o endereço no celular e toque em **Instalar** (Android/Chrome) ou em
 **Compartilhar → Adicionar à Tela de Início** (iPhone/Safari). Depois ele abre pelo ícone, em tela cheia, como aplicativo.
 
+## Novidades da 6.2
+
+- **Conferir com o banco, para todas as contas**: no Início, o quadro lista cada conta corrente, o
+  **saldo do VR** e cada **fatura**, com o valor do app. Toque em "conferir" e digite o valor real.
+  Quando não bate, o quadro vira **Divergência com o banco** (com o número de divergências) e cada linha
+  mostra quanto falta ou sobra. Tocando na linha: **Lançar entrada / Lançar gasto / Complementar** (com nome
+  e valor, até parcial), **Zerar diferença** ou **Mudar valor**, até a divergência chegar a zero.
+- O saldo do app usado na conferência é o mesmo de Contas e cartões (com o salário dia a dia).
+
 ## Novidades da 6.1
 
 - **Disponível para gastar no VR**: quem tem salário e VR cadastrados vê no cartão principal um
