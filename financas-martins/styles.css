@@ -1435,35 +1435,6 @@ html.auth-open #toast { z-index: 95; }
 
 .auto-tag.notif { background: rgba(157,184,255,.16); color: #9db8ff; }
 
-/* ---------- computador: menu na lateral, conteúdo mais largo, janelas no meio ---------- */
-@media (min-width: 1024px) {
-  body { padding-left: 232px; padding-bottom: 48px; }
-  main { max-width: 780px; padding-top: 8px; }
-  .top { padding: 22px max(20px, calc((100% - 780px) / 2 + 16px)) 12px; }
-  .dock {
-    left: 16px; top: 16px; bottom: 16px; right: auto; width: 200px; height: auto; max-width: none; margin: 0;
-    display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 18px 12px; border-radius: 24px;
-  }
-  .dock::before { order: -2; content: "Finanças Martins"; font-weight: 800; font-size: 15px; letter-spacing: -.01em; padding: 0 12px 14px; }
-  .dock button { flex-direction: row; justify-content: flex-start; gap: 12px; font-size: 14.5px; padding: 11px 12px; border-radius: 14px; }
-  .dock button:hover { background: rgba(255,255,255,.06); color: var(--text); }
-  .dock button.active { background: rgba(255,255,255,.08); }
-  .dock .dock-add { order: -1; width: auto; height: auto; margin: 0 0 12px; transform: none; justify-content: center; border-radius: 14px; padding: 12px; font-weight: 800; color: #0b1a10; }
-  .dock .dock-add::after { content: "Registrar"; font-size: 15px; }
-  .dock .dock-add svg { width: 20px; height: 20px; }
-  .dock .dock-add:active { transform: scale(.97); }
-  .dock .dock-add:hover { background: var(--grad-cta); filter: brightness(1.06); }
-  .toast { bottom: 28px; margin-left: 116px; }
-  .selbar { left: 248px; bottom: 20px; max-width: 640px; }
-  .sticky-actions { bottom: 0; }
-  .sheet { top: 50%; bottom: auto; transform: translate(calc(-50% + 116px), -50%); width: min(560px, calc(100% - 280px)); max-height: 88vh; border: 1px solid var(--line); border-radius: 26px; padding-bottom: 18px; animation: pop2 .2s cubic-bezier(.2, .9, .3, 1.1); }
-  .grip { display: none; }
-  .hint { display: none; }
-  .acct-strip, .stories, .chips, .pick-row, .pocket-strip, .themes { scroll-snap-type: none; }
-}
-@keyframes pop2 { from { opacity: 0; transform: translate(calc(-50% + 116px), -47%) scale(.97); } }
-@media (min-width: 1024px) { html[data-theme="light"] .dock::before { color: var(--text); } }
-
 /* cartão principal: Dinheiro ou VR */
 .hero-scope { display: inline-flex; gap: 2px; background: rgba(0,0,0,.22); border-radius: 999px; padding: 3px; margin-bottom: 10px; position: relative; z-index: 1; }
 .hero-scope button { border: 0; background: none; color: rgba(255,255,255,.75); font-size: 12.5px; font-weight: 800; padding: 5px 12px; border-radius: 999px; }
@@ -1499,3 +1470,123 @@ html.auth-open #toast { z-index: 95; }
 .fd-row .mono { width: 32px; height: 32px; border-radius: 10px; flex: none; font-size: 12px; }
 .fd-st { text-align: right; font-size: 12.5px; font-weight: 800; white-space: nowrap; line-height: 1.25; }
 .fd-st.ok { color: var(--in); } .fd-st.todo { color: var(--lime); } .fd-st.more { color: var(--out); } .fd-st.less { color: #ffb84d; }
+
+/* topo: ao rolar, fundo sólido (o título não fica por cima do conteúdo) */
+.top { transition: background .2s, box-shadow .2s; }
+.top.scrolled { background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(18px) saturate(1.3); -webkit-backdrop-filter: blur(18px) saturate(1.3); box-shadow: 0 1px 0 var(--line); }
+
+/* cartão principal: corrigir o saldo do VR */
+.hero-lw { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.hero-edit { display: inline-flex; align-items: center; gap: 5px; border: 0; background: rgba(255,255,255,.18); color: #fff; font-size: 12px; font-weight: 800; padding: 4px 10px 4px 8px; border-radius: 999px; cursor: pointer; position: relative; z-index: 1; }
+.hero-edit svg { width: 14px; height: 14px; }
+.hero-edit:active { transform: scale(.95); }
+.hero-edit.hidden { display: none; }
+
+/* conferir com o banco: tirar uma conta do quadro */
+.fd-item { display: flex; align-items: stretch; gap: 6px; margin-top: 6px; }
+.fd-item .fd-row { margin-top: 0; flex: 1; min-width: 0; }
+.fd-x { flex: none; width: 40px; border: 0; border-radius: 14px; background: var(--bg-3); color: var(--muted); display: grid; place-items: center; cursor: pointer; }
+.fd-x svg { width: 16px; height: 16px; }
+.fd-x:active, .fd-x:hover { color: var(--out); background: var(--bg-4); }
+.fd-foot { margin-top: 10px; padding: 0 4px; }
+.fd-foot small { color: var(--muted); font-size: 12.5px; line-height: 1.4; display: block; }
+.fd-foot .link { text-align: left; font-size: 13px; padding: 0; }
+.fd-chev { width: 20px; height: 20px; color: var(--muted); flex: none; transition: transform .2s; }
+.fd-card[open] .fd-chev { transform: rotate(180deg); }
+.fd-row { cursor: pointer; }
+.fd-row:active { background: var(--bg-4); }
+
+/* ================= computador: cara de site de verdade ================= */
+@media (hover: hover) {
+  .fd-row:hover, .info-row.ed:hover, .tx:hover, .legend-list li:hover { background: var(--bg-4); }
+  .acct, .story, .pocket, .income-card, .export-card { transition: transform .15s, box-shadow .15s, opacity .2s; }
+  .acct:hover, .story:hover, .pocket:hover { transform: translateY(-2px); }
+  .info-row.ed, .acct, .story, .pocket, .tapable, .hero { cursor: pointer; }
+}
+@media (min-width: 1024px) {
+  :root { --side: 264px; }
+  body { padding-left: var(--side); padding-bottom: 40px; }
+  .glow { left: var(--side); }
+  main { max-width: 1240px; padding: 6px 40px 32px; }
+  .view:not(#view-panorama):not(#view-ajustes) { max-width: 980px; }
+
+  /* barra do topo numa linha: título à esquerda, período e painel à direita */
+  .top { max-width: 1240px; margin: 0 auto; padding: 22px 40px 16px; align-items: center; gap: 12px; }
+  .top > div { display: contents; }
+  .top-title { order: 0; margin-right: auto; font-size: 30px; }
+  .period-pill { order: 1; min-height: 44px; padding: 0 16px; cursor: pointer; }
+  .space-btn { order: 2; margin: 0; min-height: 44px; }
+  .period-pill:hover, .space-btn:hover { background: rgba(255,255,255,.09); }
+
+  /* menu lateral fixo, de ponta a ponta */
+  .dock {
+    left: 0; top: 0; bottom: 0; right: auto; width: var(--side); height: auto; max-width: none; margin: 0;
+    display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 26px 18px;
+    border: 0; border-right: 1px solid var(--line); border-radius: 0; box-shadow: none; background: var(--bg-2);
+  }
+  .dock::before { order: -2; content: "Finanças Martins"; font-weight: 800; font-size: 17px; letter-spacing: -.02em; color: var(--text); padding: 4px 12px 24px 50px; min-height: 30px; background: url(icon.svg) 12px 0 / 30px 30px no-repeat; }
+  .dock button { flex-direction: row; justify-content: flex-start; gap: 14px; font-size: 15px; padding: 12px 14px; border-radius: 14px; cursor: pointer; }
+  .dock button svg { width: 21px; height: 21px; }
+  .dock button:hover { background: rgba(255,255,255,.05); color: var(--text); }
+  .dock button.active { background: rgba(var(--accent-rgb), .1); color: var(--text); }
+  .dock .dock-add { order: -1; width: auto; height: auto; margin: 0 0 18px; transform: none; justify-content: center; border-radius: 14px; padding: 13px; font-weight: 800; color: #0b1a10; box-shadow: 0 10px 24px -10px rgba(94, 228, 154, 0.6); }
+  .dock .dock-add::after { content: "Registrar"; font-size: 15px; }
+  .dock .dock-add svg { width: 20px; height: 20px; }
+  .dock .dock-add:active { transform: scale(.97); }
+  .dock .dock-add:hover { background: var(--grad-cta); filter: brightness(1.06); }
+
+  .toast { bottom: 28px; margin-left: calc(var(--side) / 2); }
+  .selbar { left: calc(var(--side) + 16px); bottom: 20px; max-width: 640px; }
+  .sticky-actions { bottom: 0; }
+  .sheet { top: 50%; bottom: auto; transform: translate(calc(-50% + var(--side) / 2), -50%); width: min(580px, calc(100% - var(--side) - 48px)); max-height: 88vh; border: 1px solid var(--line); border-radius: 26px; padding-bottom: 18px; animation: pop2 .2s cubic-bezier(.2, .9, .3, 1.1); }
+  .grip { display: none; }
+  .hint { display: none; }
+  .chips, .pick-row, .themes { scroll-snap-type: none; }
+
+  /* Início em grade: cartão principal + conferência lado a lado, gráficos em duas colunas */
+  #dashboard:not(.hidden) { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 20px; align-items: start; grid-auto-flow: row dense; }
+  #dashboard > * { grid-column: span 6; margin: 0 !important; min-width: 0; }
+  #dashboard > .backup-nag, #dashboard > .sec-head, #dashboard > .acct-strip, #dashboard > .stories, #dashboard > .quick, #dashboard > #income-home { grid-column: 1 / -1; }
+  #dashboard > .sec-head { margin: 12px 4px -6px !important; }
+  #dashboard > .sec-head h3 { font-size: 19px; }
+  #dashboard > .hero { grid-column: span 7; padding: 26px 26px 20px; }
+  #dashboard > #fat-div { grid-column: span 5; }
+  #dashboard > #fat-div:empty, #dashboard > #income-home:empty { display: none; }
+  #dashboard:has(> #fat-div:empty) > .hero { grid-column: 1 / -1; }
+  #dashboard > .thermo-card { grid-column: span 5; }
+  #dashboard > .pillar-card { grid-column: span 7; }
+  #dashboard:has(> .thermo-card.hidden) > .pillar-card { grid-column: 1 / -1; }
+  #dashboard > .card { margin: 0 !important; }
+  .hero-value { font-size: 46px; }
+  .hero-spark { height: 84px; }
+  #dashboard > #fat-div { align-self: stretch; }
+  #fat-div > .fd-card { margin: 0; height: 100%; max-height: 560px; overflow: auto; }
+
+  /* atalhos: uma faixa de botões */
+  #dashboard > .quick { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+  .quick button { flex-direction: row; justify-content: flex-start; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); background: var(--bg-2); border-radius: 18px; font-size: 14.5px; color: var(--text); cursor: pointer; }
+  .quick button:hover { background: var(--bg-3); }
+  .quick .q-ic { width: 42px; height: 42px; border-radius: 13px; }
+
+  /* contas, destaques e saldos do dia: em grade, sem rolar para o lado */
+  .acct-strip, .stories, .pocket-strip { display: grid; overflow: visible; margin: 0; padding: 0; gap: 14px; scroll-snap-type: none; }
+  .acct-strip { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
+  .acct { height: 118px; padding: 14px 16px; }
+  .acct .a-val { font-size: 20px; }
+  .stories { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .story { min-height: 150px; }
+  .pocket-strip { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+  #income-home .sec-head { margin-top: 0; }
+
+  .chart-box { height: 240px; } .chart-box.tall { height: 260px; } .chart-box.short { height: 200px; }
+  .donut-wrap { grid-template-columns: 170px minmax(0, 1fr); }
+  .donut { width: 170px; height: 170px; }
+
+  /* Mais: duas colunas */
+  #view-ajustes.active { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+  #view-ajustes.active > * { margin: 0 !important; min-width: 0; }
+  #view-ajustes.active > .export-card { grid-column: 1 / -1; }
+}
+@keyframes pop2 { from { opacity: 0; transform: translate(calc(-50% + var(--side, 0px) / 2), -47%) scale(.97); } }
+@media (min-width: 1024px) { html[data-theme="light"] .dock::before { color: var(--text); } }
+@media (min-width: 1440px) { :root { --side: 280px; } main, .top { max-width: 1320px; } }

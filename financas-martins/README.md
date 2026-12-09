@@ -7,6 +7,16 @@ Outlook...) ou uma **conta só deste aparelho**, que não precisa de internet.
 É um app web instalável: abra o endereço no celular e toque em **Instalar** (Android/Chrome) ou em
 **Compartilhar → Adicionar à Tela de Início** (iPhone/Safari). Depois ele abre pelo ícone, em tela cheia, como aplicativo.
 
+## Novidades da 6.3
+
+- **Saldo do VR editável**: o VR é saldo, não fatura. Toque em **Corrigir** no cartão "Disponível no VR" (ou no saldo do cartão do vale) e digite quanto tem no app do vale. O disponível no VR e o saldo do cartão do vale passam a mostrar o mesmo número.
+- **Corrigir o saldo de qualquer conta**: na ficha da conta, toque em "Saldo agora" e digite o valor do banco. O app lança o ajuste da diferença.
+- **Tirar uma conta da conferência**: no quadro "Conferir com o banco", o **×** tira uma conta que você não usa (ex.: conta sem saldo, cartão sem fatura). O link "trazer de volta" desfaz.
+- **Mais toques para abrir e editar**: as linhas da composição do VR abrem a renda, mudam o VR do mês, mostram os gastos ou corrigem o saldo.
+- **Site no computador com cara de site**: menu lateral fixo, barra de topo em uma linha e o Início em grade (cartão principal ao lado da conferência, gráficos em duas colunas, contas e destaques em grade).
+- O topo ganha fundo ao rolar, e o título não fica mais por cima do conteúdo.
+- Correção: saldo zerado não aparece mais como "-R$ 0,00".
+
 ## Novidades da 6.2
 
 - **Conferir com o banco, para todas as contas**: no Início, o quadro lista cada conta corrente, o
