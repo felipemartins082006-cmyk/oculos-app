@@ -1,6 +1,15 @@
 // Configuração da nuvem (Firebase). Enquanto estiver null, o app usa só contas deste celular.
 // Para ligar: crie o projeto no Firebase (veja GUIA-NUVEM.md) e cole aqui o "firebaseConfig" dele.
-window.CLOUD_CONFIG = null;
+window.CLOUD_CONFIG = {
+  apiKey: "AIzaSyDbZ1w9bJpUcfnPFCcSEJTynzYd55swOWM",
+  authDomain: "financas-martins.firebaseapp.com",
+  projectId: "financas-martins",
+  storageBucket: "financas-martins.firebasestorage.app",
+  messagingSenderId: "819142246641",
+  appId: "1:819142246641:web:58da3f486da095e90ae950",
+  googleWebClientId: "", // passo 3 do guia
+  microsoft: false,
+};
 /* Exemplo:
 window.CLOUD_CONFIG = {
   apiKey: "AIza...",
