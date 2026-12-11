@@ -1259,7 +1259,8 @@
     sheet.amt = tx ? Math.abs(tx.amount).toFixed(2).replace('.', ',').replace(/,00$/, '') : '';
     let last = null;
     try { last = localStorage.getItem(spaceKey(spaces.active) + ':lastBank'); } catch (e) { /* */ }
-    sheet.pocket = tx?.pocket || null;
+    // null = automático (pelo banco); '' = a pessoa escolheu “Nenhum”
+    sheet.pocket = tx ? (tx.pocket || (tx.amount > 0 ? '' : null)) : null;
     sheet.bank = tx ? tx.bank : (bankById(last) ? last : (db.banks.find(b => b.type !== 'credito')?.id || db.banks[0]?.id || null));
     const enabled = enabledMethods();
     sheet.method = tx ? (tx.method || methodFromBank(bankById(tx.bank)) || enabled[0]?.id) : (enabled.some(m => m.id === lastPay().method) ? lastPay().method : enabled[0]?.id);
@@ -1316,7 +1317,7 @@
     $('#pocket-pick').classList.toggle('hidden', !srcs.length);
     if (srcs.length) {
       const auto = pocketOf({ bank: sheet.bank, amount: -1 }, srcs);
-      const cur = sheet.pocket || (sheet.type === 'in' ? null : auto);
+      const cur = sheet.pocket === '' ? '' : (sheet.pocket || auto);
       $('#pocket-pick-lbl').textContent = sheet.type === 'in' ? 'Entra no saldo' : 'Sai do saldo';
       $('#pocket-picker').innerHTML = (sheet.type === 'in' ? `<button type="button" class="pick ${!cur ? 'on' : ''}" data-pocket="">Nenhum</button>` : '') +
         srcs.map(s => `<button type="button" class="pick ${cur === s.id ? 'on' : ''}" data-pocket="${s.id}">${incTile(s.type)}${esc(s.name)}</button>`).join('');
@@ -1375,7 +1376,7 @@
     if (b.dataset.method === '__manage') { closeSheet(); go('ajustes'); setTimeout(() => $('#methods-edit').scrollIntoView({ behavior: 'smooth', block: 'center' }), 200); return; }
     sheet.method = b.dataset.method; sheet.bank = null; fitBank(); syncSheet();
   });
-  $('#pocket-picker').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; sheet.pocket = b.dataset.pocket || null; syncSheet(); });
+  $('#pocket-picker').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; sheet.pocket = b.dataset.pocket || ''; syncSheet(); });
   $('#tx-desc').addEventListener('input', () => { if (!sheet.catTouched) syncSheet(); });
   $('#when-edit').addEventListener('click', () => { sheet.autoWhen = false; $('#when-inputs').classList.toggle('hidden'); updateWhen(); });
   $('#tx-date').addEventListener('input', updateWhen); $('#tx-time').addEventListener('input', updateWhen);
@@ -1420,13 +1421,16 @@
     } catch (err) { /* */ }
     const cat = sheet.cat || guessCat(desc, amount, bankById(bankId)?.type);
     const when = sheet.autoWhen ? { date: todayStr(), time: nowTime() } : { date: $('#tx-date').value || todayStr(), time: $('#tx-time').value || null };
+    // saldo: entrada vai inteira para o saldo escolhido (automático: o da conta); gasto sem escolha segue o automático
+    const pkSrcs = pocketSources();
+    const pkv = sheet.pocket === '' ? null : (sheet.pocket || (amount > 0 && pkSrcs.length ? pocketOf({ bank: bankId, method: sheet.method, amount: -1 }, pkSrcs) : null));
     if (sheet.editing) {
       const t = db.txs.find(x => x.id === sheet.editing.id);
       const changed = t.cat !== cat;
       Object.assign(t, { amount, desc, bank: bankId, cat, method: sheet.method, ...when });
       if (items.length) t.items = items; else delete t.items;
       if (sheetPhotos.length) t.photos = [...sheetPhotos]; else delete t.photos;
-      if (sheet.pocket) t.pocket = sheet.pocket; else delete t.pocket;
+      if (pkv) t.pocket = pkv; else delete t.pocket;
       if (changed) {
         const key = merchant(desc);
         const others = db.txs.filter(x => x.id !== t.id && merchant(x.desc) === key && x.cat !== cat && Math.sign(x.amount) === Math.sign(amount));
@@ -1435,7 +1439,7 @@
       }
       toast('Lançamento atualizado');
     } else {
-      db.txs.push({ id: uid(), date: when.date, time: when.time, amount, desc, cat, bank: bankId, method: sheet.method, source: 'manual', createdAt: new Date().toISOString(), ...(sheet.pocket ? { pocket: sheet.pocket } : {}), ...(items.length ? { items } : {}), ...(sheetPhotos.length ? { photos: [...sheetPhotos] } : {}) });
+      db.txs.push({ id: uid(), date: when.date, time: when.time, amount, desc, cat, bank: bankId, method: sheet.method, source: 'manual', createdAt: new Date().toISOString(), ...(pkv ? { pocket: pkv } : {}), ...(items.length ? { items } : {}), ...(sheetPhotos.length ? { photos: [...sheetPhotos] } : {}) });
       toast(`${sheet.type === 'in' ? 'Entrada' : 'Gasto'} de ${fmt(v)} registrado`);
     }
     save(); closeSheet(); render();
@@ -2134,6 +2138,10 @@
     const fixedV = r2(fixed.reduce((a, x) => a + x.v, 0));
     // o tijolo verde (livre) editado à mão manda: "você tem" = livre + parcelas + assinaturas
     if (adj.free != null) have = r2(+adj.free / div + fixedV);
+    // entradas avulsas (registradas por você, com saldo): somam inteiras no que você tem, no dia em que entram
+    const extraIds = new Set(incomeSources().filter(x => vr ? x.type === 'vr' : x.type !== 'vr' && x.type !== 'invest').map(x => x.id));
+    const extraIn = r2(db.txs.reduce((a, t) => a + (!t.off && t.amount > 0 && t.pocket && extraIds.has(t.pocket) && !isNeutral(t) && t.cat !== 'beneficios' && (day ? t.date === today : t.date.slice(0, 7) === month) ? t.amount : 0), 0));
+    have = r2(have + extraIn);
     const free = r2(Math.max(0, have - fixedV)), freeAuto = r2(Math.max(0, haveAuto / div - fixedV));
     // consumo: o que você gastou (VR só com VR; dinheiro sem VR, sem parcelas e sem assinaturas)
     const isCons = t => vr ? (!t.off && t.amount < 0 && !isNeutral(t) && isVRtx(t)) : consumes(t);
@@ -2163,7 +2171,7 @@
     }).filter(x => x.v > 0);
     const used = r2(bricks.reduce((a, x) => a + x.v, 0));
     const edited = adj.free != null || adj.have != null;
-    return { have, haveAuto, adj, edited, fixed, fixedV, free, freeAuto, used, bricks, day, dim, month, vr, hasIncome: srcs.length > 0 || edited, paidInfo };
+    return { have, haveAuto, adj, edited, fixed, fixedV, free, freeAuto, used, bricks, day, dim, month, vr, hasIncome: srcs.length > 0 || edited || extraIn > 0, paidInfo, extraIn };
   }
   function pillarHistory(scope) {
     const out = [];
@@ -5358,7 +5366,7 @@
     return out.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
   }
   // gastos no VR (e estornos que voltam para o cartão); recargas vêm da renda, então entradas de benefício não somam de novo
-  const vrMove = t => !t.off && !isNeutral(t) && isVRtx(t) && (t.amount < 0 || t.cat !== 'beneficios');
+  const vrMove = t => !t.off && !isNeutral(t) && (isVRtx(t) ? (t.amount < 0 || t.cat !== 'beneficios') : t.amount > 0 && t.cat !== 'beneficios' && !!t.pocket && vrSrcs().some(s => s.id === t.pocket));
   let vbCache = null;
   function vrBalance() {
     const srcs = vrSrcs(); if (!srcs.length) return null;
@@ -5486,6 +5494,7 @@
         for (const bx of x.boxes || []) parts.push(`− ${fmt(boxValue(x, bx))} ${bx.name}`);
         rows.push({ ic: 'wallet', label: x.name, value: `+ ${fmt(freeMonthly(x))}`, hint: parts.join(' ') });
       }
+      if (A.extraIn) rows.push({ ic: 'cash', label: 'Entradas avulsas do mês', value: `+ ${fmt(A.extraIn)}`, hint: 'registradas por você · somam inteiras no dia em que entram' });
       for (const f of A.fixed) rows.push({ ic: f.id === 'parc' ? 'card' : 'tag', label: `${f.name} do mês`, value: `− ${fmt(f.v)}`, hint: 'cortadas do que você tem' });
       rows.push({ ic: 'ok', label: 'Livre para consumo no mês', value: fmt(A.free) });
       rows.push({ ic: 'cart', label: 'Consumo do mês até hoje (sem VR)', value: `− ${fmt(A.used)}`, hint: A.bricks.slice(0, 3).map(b => `${b.name} ${fmt(b.v)}`).join(' · ') });
