@@ -476,6 +476,7 @@ input[type=checkbox] { accent-color: var(--accent); }
 .tx.sel .check svg { opacity: 1; }
 .tx.off .tile, .tx.off .t, .tx.off .a { opacity: .45; }
 .tx.off .a { text-decoration: line-through; }
+.tx.covered .a { opacity: .5; }
 .off-tag { display: inline-block; font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); border: 1px solid var(--line-2); border-radius: 6px; padding: 0 5px; margin-right: 6px; vertical-align: 1px; }
 .selecting .dock { display: none; }
 .selbar {

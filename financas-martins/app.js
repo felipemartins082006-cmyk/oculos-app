@@ -379,9 +379,10 @@
     const today = todayStr();
     const key = `${today}|${dataVer}|${spaces.active}`;
     if (vCache && vCache.db === db && vCache.key === key) return vCache.list;
-    const out = [];
+    const out = [], net = netSrc();
     for (const src0 of incomeSources()) {
       const src = { ...src0, monthly: freeMonthly(src0) };
+      const isNet = net && net.id === src0.id;
       if (src.mode === 'off' || !(src.monthly > 0) || !src.start) continue;
       const end = src.end && src.end < today ? src.end : today;
       const base = { time: null, desc: src.name, cat: INC_TYPES[src.type]?.cat || 'receitas', bank: src.bank || null, source: 'renda', virtual: true, inc: src.id };
@@ -395,15 +396,16 @@
         for (let r = p0 === src.start ? src.start : nextPay(src, src.start); r <= end; r = nextPay(src, r)) out.push({ ...base, id: `inc:${src.id}:${r}`, date: r, amount: r2(src.monthly) });
       } else if (src.mode === 'daily') {
         for (let d = src.start; d <= end; d = addDays(d, 1)) {
-          const amount = fixedShare(src.monthly, d);
-          if (amount) out.push({ ...base, id: `inc:${src.id}:${d}`, date: d, amount });
+          const gross = fixedShare(src.monthly, d), fix = isNet ? fixMonthDaily(d.slice(0, 7), d) : 0, amount = r2(gross - fix);
+          if (gross) out.push({ ...base, id: `inc:${src.id}:${d}`, date: d, amount, ...(fix ? { gross, fix } : {}) });
         }
       } else {
         const s0 = pd(src.start); const m = new Date(s0.getFullYear(), s0.getMonth(), 1);
         while (ds(m) <= end) {
           const dim = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
           const pay = ds(new Date(m.getFullYear(), m.getMonth(), Math.min(+src.payday || 1, dim)));
-          if (pay >= src.start && pay <= end) out.push({ ...base, id: `inc:${src.id}:${pay}`, date: pay, amount: r2(src.monthly) });
+          const fix = isNet ? fixMonthTotal(pay.slice(0, 7)) : 0;
+          if (pay >= src.start && pay <= end) out.push({ ...base, id: `inc:${src.id}:${pay}`, date: pay, amount: r2(src.monthly - fix), ...(fix ? { gross: r2(src.monthly), fix } : {}) });
           m.setMonth(m.getMonth() + 1);
         }
       }
@@ -418,8 +420,26 @@
     return Object.values(g).map(t => ({ ...t, desc: `${t.desc} · renda automática (${MES_LONGO[+t.date.slice(5, 7) - 1]})` }));
   }
   const hasData = () => db.txs.length > 0 || virtualIncome().length > 0;
-  const active = () => db.txs.filter(t => !t.off).concat(virtualIncome(), virtualParcels(), virtualSubs());
-  const fixCfg = () => { if (!db.fixCfg && (db.parcCfg?.daily || db.subCfg?.daily)) db.fixCfg = { daily: true, pocket: db.parcCfg?.pocket || db.subCfg?.pocket || null }; return db.fixCfg || {}; };
+  const grossInc = () => virtualIncome().map(t => (t.gross != null ? { ...t, amount: t.gross, grossed: true } : t));
+  const active = () => db.txs.filter(t => !t.off).concat(grossInc(), virtualParcels(), virtualSubs());
+  const fixCfg = () => { if (!db.fixCfg && (db.parcCfg?.daily || db.subCfg?.daily)) db.fixCfg = { daily: true, pocket: db.parcCfg?.pocket || db.subCfg?.pocket || null }; return db.fixCfg || { daily: true }; };
+  // renda que paga as parcelas e assinaturas: a entrada automática dela já vem com o custo fixo do dia descontado
+  function netSrc() {
+    if (!fixDailyOn()) return null;
+    const srcs = incomeSources().filter(x => x.mode !== 'off' && freeMonthly(x) > 0 && x.start && x.type !== 'vr' && x.type !== 'invest');
+    return srcs.find(x => x.id === fixCfg().pocket) || srcs.find(x => x.type === 'salario') || srcs[0] || null;
+  }
+  // parcelas e assinaturas que já saíram da renda (não contam de novo no extrato)
+  let covCache = null;
+  function isCovered(t) {
+    if (!(t.amount < 0) || t.off) return false;
+    const key = `${dataVer}|${spaces.active}`;
+    if (!covCache || covCache.db !== db || covCache.key !== key) covCache = { db, key, on: !!netSrc(), p: new Set(parcs().map(x => x.src).filter(Boolean)), s: new Set(subs().map(x => x.src).filter(Boolean)) };
+    if (!covCache.on) return false;
+    if (t.parc || t.sub) return true;
+    if (t.virtual) return false;
+    return (covCache.p.size && covCache.p.has(parcKeyOf(t))) || (covCache.s.size && covCache.s.has(`${norm(merchant(t.desc))}|${t.bank}`));
+  }
   const fixDailyOn = () => !!fixCfg().daily && (parcs().length > 0 || (db.subs || []).length > 0);
   const fixMonthTotal = k => r2(parcMonthTotal(k) + subMonthTotal(k));
   function fixMonthDaily(k, d) { const tot = fixMonthTotal(k); if (!tot) return 0; const dim = dimOf(d), day = +d.slice(8); return r2(r2(tot * day / dim) - r2(tot * (day - 1) / dim)); }
@@ -512,7 +532,11 @@
   const isSpend = t => t.amount < 0 && !isNeutral(t) && !t.off;
   function totals(txs) {
     let inc = 0, out = 0;
-    for (const t of txs) { if (isNeutral(t) || t.off) continue; if (t.amount > 0) inc += t.amount; else out -= t.amount; }
+    for (const t of txs) {
+      if (isNeutral(t) || t.off || isCovered(t)) continue;
+      const a = t.grossed ? r2(t.amount - (t.fix || 0)) : t.amount; // entrada da renda já sem as parcelas/assinaturas do dia
+      if (a > 0) inc += a; else out -= a;
+    }
     return { inc, out, net: inc - out };
   }
   function monthsIn(r) {
@@ -997,12 +1021,13 @@
   function txRows(list, grouped) {
     let html = '', last = null;
     const dayTot = {};
-    if (grouped) list.forEach(t => { dayTot[t.date] = r2((dayTot[t.date] || 0) + (isNeutral(t) || t.off ? 0 : t.amount)); });
+    if (grouped) list.forEach(t => { dayTot[t.date] = r2((dayTot[t.date] || 0) + (isNeutral(t) || t.off || isCovered(t) ? 0 : t.amount)); });
     for (const t of list) {
       if (grouped && t.date !== last) { last = t.date; html += `<div class="day-head"><span>${dayLabel(t.date)}</span><span>${fmt(dayTot[t.date])}</span></div>`; }
       const c = CAT[t.cat] || CAT.outros; const b = bankById(t.bank);
-      html += `<div class="tx ${t.off ? 'off' : ''} ${t.virtual ? 'auto' : ''} ${sel.ids.has(t.id) ? 'sel' : ''}" data-id="${t.id}" role="button" tabindex="0"><span class="check">${svg('ok')}</span>${tile(t.cat)}
-        <div class="t"><div class="d">${t.off ? '<span class="off-tag">desligado</span>' : ''}${t.virtual ? `<span class="auto-tag">${t.parc ? 'parcela' : t.sub ? 'assinatura' : 'automática'}</span>` : ''}${t.source === 'notif' ? '<span class="auto-tag notif">notificação</span>' : ''}${t.source === 'ajuste' ? '<span class="auto-tag adj">ajuste</span>' : ''}${esc(t.desc)}</div><div class="m">${grouped ? '' : shortDate(t.date) + ' · '}${t.time ? t.time + ' · ' : ''}${t.items?.length ? `${t.items.length} ${t.items.length === 1 ? 'item' : 'itens'} · ` : ''}${t.note ? 'anotação · ' : ''}${t.photos?.length ? '📷 · ' : ''}${esc(c.name)}${t.method && methodById(t.method) ? ' · ' + esc(methodById(t.method).name) + (b ? ' ' + esc(b.name) : '') : b ? ' · ' + esc(acctLabel(b)) : ''}</div></div>
+      const cov = isCovered(t);
+      html += `<div class="tx ${t.off ? 'off' : ''} ${t.virtual ? 'auto' : ''} ${cov ? 'covered' : ''} ${sel.ids.has(t.id) ? 'sel' : ''}" data-id="${t.id}" role="button" tabindex="0"><span class="check">${svg('ok')}</span>${tile(t.cat)}
+        <div class="t"><div class="d">${t.off ? '<span class="off-tag">desligado</span>' : ''}${t.virtual ? `<span class="auto-tag">${t.parc ? 'parcela' : t.sub ? 'assinatura' : 'automática'}</span>` : ''}${t.source === 'notif' ? '<span class="auto-tag notif">notificação</span>' : ''}${t.source === 'ajuste' ? '<span class="auto-tag adj">ajuste</span>' : ''}${esc(t.desc)}</div><div class="m">${cov ? 'já descontada do salário · ' : ''}${t.fix ? `${fmt(t.gross)} − ${fmt(t.fix)} de parcelas e assinaturas · ` : ''}${grouped ? '' : shortDate(t.date) + ' · '}${t.time ? t.time + ' · ' : ''}${t.items?.length ? `${t.items.length} ${t.items.length === 1 ? 'item' : 'itens'} · ` : ''}${t.note ? 'anotação · ' : ''}${t.photos?.length ? '📷 · ' : ''}${esc(c.name)}${t.method && methodById(t.method) ? ' · ' + esc(methodById(t.method).name) + (b ? ' ' + esc(b.name) : '') : b ? ' · ' + esc(acctLabel(b)) : ''}</div></div>
         <span class="a ${t.amount > 0 ? 'in' : ''}">${t.amount > 0 ? '+' : '−'} ${fmt(Math.abs(t.amount))}</span></div>`;
     }
     return html || `<p class="empty-note" style="padding:20px 4px">Nenhum lançamento encontrado.</p>`;
@@ -1911,13 +1936,11 @@
     for (const t of virtualIncome()) { const k = `${t.inc}|${t.date}`; inc[k] = r2((inc[k] || 0) + t.amount); }
     // custo fixo do mês (parcelas + assinaturas) ÷ dias do mês: sai todo dia do saldo escolhido,
     // e não mais no dia de cada parcela/cobrança
-    const fx0 = fixDailyOn() ? (srcs.find(x => x.id === db.fixCfg.pocket) || srcs.find(x => x.type === 'salario') || srcs[0]) : null;
+    const fx0 = netSrc();
     const parcKeys = fx0 ? new Set(parcs().map(p => p.src).filter(Boolean)) : null;
     const subKeys = fx0 ? new Set(subs().map(x => x.src).filter(Boolean)) : null;
     const fixd = {};
-    if (fx0) for (let d = fx0.start; d <= today; d = addDays(d, 1)) {
-      const v = fixMonthDaily(d.slice(0, 7), d); if (v) fixd[`${fx0.id}|${d}`] = v;
-    }
+    // (o custo fixo do dia já vem descontado na entrada automática da renda; aqui só não conta as parcelas/assinaturas de novo)
     for (const t of db.txs.concat(fx0 ? [] : virtualParcels(), fx0 ? [] : virtualSubs())) {
       if (fx0 && t.amount < 0 && (parcKeys.size && parcKeys.has(parcKeyOf(t)) || subKeys.size && subKeys.has(`${norm(merchant(t.desc))}|${t.bank}`))) continue;
       if (t.off || isNeutral(t)) continue;
