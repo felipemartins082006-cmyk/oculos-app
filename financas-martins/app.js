@@ -1285,7 +1285,7 @@
     let last = null;
     try { last = localStorage.getItem(spaceKey(spaces.active) + ':lastBank'); } catch (e) { /* */ }
     // null = automático (pelo banco); '' = a pessoa escolheu “Nenhum”
-    sheet.pocket = tx ? (tx.pocket || (tx.amount > 0 ? '' : null)) : null;
+    sheet.pocket = tx ? (tx.pocket === 'none' ? '' : tx.pocket || null) : null;
     sheet.bank = tx ? tx.bank : (bankById(last) ? last : (db.banks.find(b => b.type !== 'credito')?.id || db.banks[0]?.id || null));
     const enabled = enabledMethods();
     sheet.method = tx ? (tx.method || methodFromBank(bankById(tx.bank)) || enabled[0]?.id) : (enabled.some(m => m.id === lastPay().method) ? lastPay().method : enabled[0]?.id);
@@ -1448,7 +1448,7 @@
     const when = sheet.autoWhen ? { date: todayStr(), time: nowTime() } : { date: $('#tx-date').value || todayStr(), time: $('#tx-time').value || null };
     // saldo: entrada vai inteira para o saldo escolhido (automático: o da conta); gasto sem escolha segue o automático
     const pkSrcs = pocketSources();
-    const pkv = sheet.pocket === '' ? null : (sheet.pocket || (amount > 0 && pkSrcs.length ? pocketOf({ bank: bankId, method: sheet.method, amount: -1 }, pkSrcs) : null));
+    const pkv = sheet.pocket === '' ? (amount > 0 ? 'none' : null) : (sheet.pocket || (amount > 0 && pkSrcs.length ? pocketOf({ bank: bankId, method: sheet.method, amount: -1 }, pkSrcs) : null));
     if (sheet.editing) {
       const t = db.txs.find(x => x.id === sheet.editing.id);
       const changed = t.cat !== cat;
@@ -1910,6 +1910,14 @@
      Cada fonte (salário, VR, rendimentos, outras) é um saldo próprio:
      saldo de hoje = o que sobrou (ou faltou) ontem + o que entrou hoje − o que saiu hoje. */
   const pocketSources = () => incomeSources().filter(s => s.mode !== 'off' && freeMonthly(s) > 0 && s.start);
+  // entrada que você registrou (à mão ou pela notificação) entra inteira num saldo; extrato importado só se você escolher;
+  // "Nenhum" (pocket: 'none') fica de fora. Benefício (recarga do VR) e transferências entre contas não contam.
+  function entryPocket(t, srcs = pocketSources()) {
+    if (t.off || !(t.amount > 0) || t.virtual || isNeutral(t) || t.pocket === 'none' || ['beneficios', 'invest', 'fatura'].includes(t.cat)) return null;
+    if (t.pocket) return srcs.some(s => s.id === t.pocket) ? t.pocket : null;
+    if (t.source !== 'manual' && t.source !== 'notif') return null;
+    return pocketOf(t, srcs);
+  }
   function pocketOf(t, srcs = pocketSources()) {
     if (t.pocket && srcs.some(s => s.id === t.pocket)) return t.pocket;
     if (t.method === 'vr' || t.method === 'va') { const v = srcs.find(s => s.type === 'vr'); if (v) return v.id; }
@@ -1944,8 +1952,7 @@
     for (const t of db.txs.concat(fx0 ? [] : virtualParcels(), fx0 ? [] : virtualSubs())) {
       if (fx0 && t.amount < 0 && (parcKeys.size && parcKeys.has(parcKeyOf(t)) || subKeys.size && subKeys.has(`${norm(merchant(t.desc))}|${t.bank}`))) continue;
       if (t.off || isNeutral(t)) continue;
-      if (t.amount > 0 && !t.pocket) continue; // entradas dos extratos só entram num saldo se você escolher
-      const p = pocketOf(t, srcs); if (!p) continue;
+      const p = t.amount > 0 ? entryPocket(t, srcs) : pocketOf(t, srcs); if (!p) continue;
       const k = `${p}|${t.date}`;
       if (t.amount > 0) inc[k] = r2((inc[k] || 0) + t.amount); else out[k] = r2((out[k] || 0) - t.amount);
     }
@@ -2137,6 +2144,7 @@
     return s0;
   }
   const cardOpen = id => { const from = cycleStart(id); const txs = db.txs.concat(virtualParcels(), virtualSubs()).filter(t => !t.off && t.bank === id && t.amount < 0 && !isNeutral(t) && t.date >= from && t.date <= todayStr()); return { from, txs, total: r2(txs.reduce((a, t) => a - t.amount, 0)) }; };
+  const edited0 = adj => adj.free != null || adj.have != null;
   function pillarData(month = todayStr().slice(0, 7), mode = pillarMode, scope = pillarScope, group = pillarGroup) {
     const today = todayStr(), cur = month === today.slice(0, 7), dim = dimOf(month + '-01'), day = mode === 'day' && cur, div = day ? dim : 1;
     const mEnd = `${month}-${pad(dim)}`, vr = scope === 'vr';
@@ -2162,12 +2170,24 @@
     // o tijolo verde (livre) editado à mão manda: "você tem" = livre + parcelas + assinaturas
     if (adj.free != null) have = r2(+adj.free / div + fixedV);
     // entradas avulsas (registradas por você, com saldo): somam inteiras no que você tem, no dia em que entram
-    const extraIds = new Set(incomeSources().filter(x => vr ? x.type === 'vr' : x.type !== 'vr' && x.type !== 'invest').map(x => x.id));
-    const extraIn = r2(db.txs.reduce((a, t) => a + (!t.off && t.amount > 0 && t.pocket && extraIds.has(t.pocket) && !isNeutral(t) && t.cat !== 'beneficios' && (day ? t.date === today : t.date.slice(0, 7) === month) ? t.amount : 0), 0));
-    have = r2(have + extraIn);
-    const free = r2(Math.max(0, have - fixedV)), freeAuto = r2(Math.max(0, haveAuto / div - fixedV));
+    const extraIds = new Set(pocketSources().filter(x => x.type !== 'vr' && x.type !== 'invest').map(x => x.id));
+    // VR com renda cadastrada (no mês): "você tem" = o que sobrou no cartão até o mês anterior + o que entrou no mês
+    // (recarga e estornos). Assim o disponível do VR é exatamente tijolinho verde − gastos no VR.
+    const VB = vr && !day && !edited0(adj) ? vrBalance() : null;
+    let extraIn = 0, carry = 0, vrIn = 0;
+    if (VB) {
+      const m0 = `${month}-01`;
+      carry = mEnd < VB.start ? 0 : VB.at(addDays(m0, -1));
+      vrIn = r2(VB.days.filter(x => x.d.slice(0, 7) === month).reduce((a, x) => a + x.inc, 0));
+      have = r2(carry + vrIn);
+    } else if (!vr) {
+      const ps = pocketSources();
+      extraIn = r2(db.txs.reduce((a, t) => { if (!(t.amount > 0) || !(day ? t.date === today : t.date.slice(0, 7) === month)) return a; const pk = entryPocket(t, ps); return pk && extraIds.has(pk) ? a + t.amount : a; }, 0));
+      have = r2(have + extraIn);
+    }
+    const free = VB ? have : r2(Math.max(0, have - fixedV)), freeAuto = VB ? have : r2(Math.max(0, haveAuto / div - fixedV + extraIn));
     // consumo: o que você gastou (VR só com VR; dinheiro sem VR, sem parcelas e sem assinaturas)
-    const isCons = t => vr ? (!t.off && t.amount < 0 && !isNeutral(t) && isVRtx(t)) : consumes(t);
+    const isCons = t => vr ? (!t.off && t.amount < 0 && !isNeutral(t) && isVRtx(t) && (!VB || (t.date >= VB.start && t.date <= today))) : consumes(t);
     const inPeriod = t => day ? t.date === today : t.date.slice(0, 7) === month;
     const cons = {}, hints = {}, paidInfo = [];
     const byBank = group === 'bank' && !vr;
@@ -2194,7 +2214,7 @@
     }).filter(x => x.v > 0);
     const used = r2(bricks.reduce((a, x) => a + x.v, 0));
     const edited = adj.free != null || adj.have != null;
-    return { have, haveAuto, adj, edited, fixed, fixedV, free, freeAuto, used, bricks, day, dim, month, vr, hasIncome: srcs.length > 0 || edited || extraIn > 0, paidInfo, extraIn };
+    return { have, haveAuto, adj, edited, fixed, fixedV, free, freeAuto, used, bricks, day, dim, month, vr, hasIncome: srcs.length > 0 || edited || extraIn > 0 || !!VB, paidInfo, extraIn, carry, vrIn, card: !!VB };
   }
   function pillarHistory(scope) {
     const out = [];
@@ -2389,7 +2409,7 @@
         <small>${P.vr ? 'VR' : 'Você tem'} ${fmt(P.have)}</small><small>Saiu ${fmt(r2(P.fixedV + P.used))}</small>
       </div>
       <div class="pl-detail">${sel ? `<i style="background:${sel.color}"></i><span class="grow"><b>${esc(sel.name)}</b> · ${fmt(sel.v)}${P.have ? ` · ${Math.round(sel.v / P.have * 100)}% do que você tem` : ''}<small>${esc(sel.hint)}</small></span><button type="button" class="pl-only" data-only="${esc(sel.id)}">Ver só isso ›</button>`
-        : `<span>${status}${P.edited ? ` <small>Verde editado por você (automático seria ${fmt(P.freeAuto)}).</small>` : ''}</span>`}</div>
+        : `<span>${status}${P.edited ? ` <small>Verde editado por você (automático seria ${fmt(P.freeAuto)}).</small>` : ''}${P.card ? ` <small>Verde = sobrou no cartão até o mês passado (${fmt(P.carry)}) + entrou neste mês (${fmt(P.vrIn)}).</small>` : ''}${P.extraIn ? ` <small>Inclui ${fmt(P.extraIn)} de entradas que você registrou.</small>` : ''}</span>`}</div>
       <div class="pl-legend">${all.map(b => `<button type="button" data-pb="${b.id}" class="${pillarSel === b.id ? 'on' : ''} ${P.fixed.includes(b) ? 'fx' : ''}"><i style="background:${b.color}"></i>${esc(b.name)} <b>${fmt(b.v)}</b></button>`).join('')}
         ${P.paidInfo.map(x => `<button type="button" class="paid" data-only="bank:${x.id}"><i style="background:var(--in)"></i>✓ ${esc(x.name)} paga em ${shortDate(x.at)} <b>${fmt(x.total)}</b></button>`).join('')}</div>
       ${hist.length > 1 ? `<details class="pl-hist" ${pillarHistOpen ? 'open' : ''}><summary>Histórico dos blocos${hd ? ' (média por dia)' : ''} <small>${trend}</small></summary>
@@ -5389,7 +5409,7 @@
     return out.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
   }
   // gastos no VR (e estornos que voltam para o cartão); recargas vêm da renda, então entradas de benefício não somam de novo
-  const vrMove = t => !t.off && !isNeutral(t) && (isVRtx(t) ? (t.amount < 0 || t.cat !== 'beneficios') : t.amount > 0 && t.cat !== 'beneficios' && !!t.pocket && vrSrcs().some(s => s.id === t.pocket));
+  const vrMove = t => !t.off && !isNeutral(t) && (t.amount < 0 ? isVRtx(t) : (() => { const pk = entryPocket(t); return !!pk && vrSrcs().some(s => s.id === pk); })() || (isVRtx(t) && t.cat !== 'beneficios' && t.pocket !== 'none' && !t.pocket));
   let vbCache = null;
   function vrBalance() {
     const srcs = vrSrcs(); if (!srcs.length) return null;
@@ -5443,7 +5463,9 @@
       const B = vrBalance();
       if (B) {
         const series = B.days.filter(x => x.d >= `${month}-01`).map(x => ({ d: x.d, v: x.bal }));
-        return { ...P, avail: B.avail, series: series.length > 1 ? series : [{ d: today, v: B.avail }, { d: today, v: B.avail }], daysLeft: B.daysTo, B };
+        const avail = r2(P.free - P.used);
+        if (series.length) series[series.length - 1].v = avail;
+        return { ...P, avail, series: series.length > 1 ? series : [{ d: today, v: avail }, { d: today, v: avail }], daysLeft: B.daysTo, B };
       }
     }
     if (!P.hasIncome) return null;
