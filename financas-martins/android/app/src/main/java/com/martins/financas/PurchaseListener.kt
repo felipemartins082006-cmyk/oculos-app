@@ -23,7 +23,9 @@ class PurchaseListener : NotificationListenerService() {
       val title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
       val text = (ex.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: ex.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()
       val all = "$title $text"
-      if (!MONEY.containsMatchIn(all) || !WORDS.containsMatchIn(all.lowercase())) return
+      // carteiras (Google Wallet, Samsung Wallet): a notificação é só "LOJA · R$ 12,50 com cartão ••1234"
+      val wallet = WALLETS.any { sbn.packageName.startsWith(it) }
+      if (!MONEY.containsMatchIn(all) || (!wallet && !WORDS.containsMatchIn(all.lowercase()))) return
       val label = runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(sbn.packageName, 0)).toString() }.getOrDefault(sbn.packageName)
       add(this, JSONObject().put("pkg", sbn.packageName).put("app", label).put("title", title).put("text", text).put("at", sbn.postTime))
     }
@@ -34,6 +36,7 @@ class PurchaseListener : NotificationListenerService() {
     private val WORDS = Regex("compra|aprovad|pagamento|pago|pix|débito|debito|crédito|credito|transfer|gasto|cartão|cartao|receb|saque|enviou|enviado")
     // conversas e redes sociais nunca são lidas
     private val IGNORE = listOf("com.whatsapp", "org.telegram", "com.instagram", "com.facebook", "com.discord", "com.twitter", "com.zhiliaoapp", "com.google.android.gm", "com.microsoft.office.outlook", "com.snapchat")
+    private val WALLETS = listOf("com.google.android.apps.walletnfcrel", "com.google.android.apps.wallet", "com.samsung.android.spay", "com.samsung.android.samsungpay")
     private const val MAX = 300
 
     fun file(ctx: Context) = File(ctx.filesDir, "notificacoes.json")

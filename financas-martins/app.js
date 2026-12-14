@@ -4061,12 +4061,20 @@
   const NAME_INST = [['nubank', 'nubank'], ['inter', 'inter'], ['santander', 'santander'], ['itaú', 'itau'], ['itau', 'itau'], ['bradesco', 'bradesco'], ['banco do brasil', 'bb'], ['caixa', 'caixa'],
     ['c6', 'c6'], ['picpay', 'picpay'], ['mercado pago', 'mercadopago'], ['btg', 'btg'], ['alelo', 'alelo'], ['ticket', 'ticket'], ['vr ', 'vr'], ['pluxee', 'pluxee'], ['sodexo', 'pluxee'], ['flash', 'flash'], ['caju', 'caju'], ['swile', 'swile']];
   const NOT_SPEND = /ganhe|oferta|promo|cashback dispon|limite dispon|limite de|fatura (fechou|fechada|está|vence|dispon)|vence (hoje|amanh)|boleto dispon|empr[eé]stimo|pr[eé]-aprovad|simula|investimento rendeu|rendeu|cupom|desconto de/i;
+  // carteiras do celular: a notificação de pagamento por aproximação é "LOJA" + "R$ 12,50 com Nubank Visa ••1234"
+  const WALLET_PKGS = ['com.google.android.apps.walletnfcrel', 'com.google.android.apps.wallet', 'com.samsung.android.spay', 'com.samsung.android.samsungpay'];
   function parseNotif(n) {
     const title = String(n.title || ''), text = String(n.text || ''), all = `${title}. ${text}`.replace(/\s+/g, ' ');
     const low = all.toLowerCase();
     const m = all.match(/R\$\s?(-?[\d.]+,\d{2}|-?\d+(?:\.\d{2})?)/); if (!m) return null;
     const amount = Math.abs(Parsers.parseAmount(m[1])); if (!amount || !isFinite(amount)) return null;
     if (NOT_SPEND.test(low)) return null;
+    if (WALLET_PKGS.some(p => String(n.pkg || '').startsWith(p)) && !/estorno|devolu|reembols|recus|negad|n[aã]o aprovad/.test(low)) {
+      const shop = (!/^R\$/.test(title.trim()) && title.trim()) || (all.match(/\s(?:em|no|na)\s([^.,;]+?)(?:\s+com\s|[.,;]|$)/i)?.[1] || '').trim() || 'Compra por aproximação';
+      const inst = NAME_INST.find(([k]) => low.includes(k))?.[1] || null;
+      const d = new Date(+n.at || Date.now());
+      return { amount: -amount, desc: shop.slice(0, 60), inst, credit: !/d[eé]bito/.test(low), date: ds(d), time: `${pad(d.getHours())}:${pad(d.getMinutes())}`, key: `${n.pkg}|${n.at}|${amount}`, wallet: true };
+    }
     const isIn = /(recebe(u|ido)|recebimento|caiu na|dep[oó]sito|estorno|devolu|reembols|cr[eé]dito em conta|transfer[eê]ncia recebida|pix recebido)/.test(low) && !/compra|voc[eê] (pagou|enviou)/.test(low);
     const isOut = /compra|aprovad|pagamento|pago|pagou|pix enviado|enviou|transfer[eê]ncia (enviada|realizada)|d[eé]bito|saque|gasto|cart[aã]o/.test(low);
     if (!isIn && !isOut) return null;
@@ -4096,9 +4104,13 @@
       const p = parseNotif(n); if (!p || seen.has(p.key)) continue;
       seen.add(p.key);
       if (db.txs.some(t => t.date === p.date && Math.abs(t.amount - p.amount) < 0.005 && norm(t.desc).slice(0, 8) === norm(p.desc).slice(0, 8))) continue;
+      // a mesma compra costuma ser avisada pelo banco e pela carteira (Google Wallet): mesmo valor em até 10 minutos = uma só
+      const mins = s => { const [h, m] = String(s || '').split(':').map(Number); return h * 60 + m; };
+      const kind = p.wallet ? 'wallet' : 'bank';
+      if (db.txs.some(t => t.source === 'notif' && (t.nk || 'bank') !== kind && t.date === p.date && Math.abs(t.amount - p.amount) < 0.005 && t.time && Math.abs(mins(t.time) - mins(p.time)) <= 10)) continue;
       const accs = p.inst ? db.banks.filter(b => b.inst === p.inst) : [];
       const acc = accs.find(b => (b.type === 'credito') === p.credit) || accs[0] || null;
-      const t = { id: uid(), date: p.date, time: p.time, amount: p.amount, desc: p.desc, cat: guessCat(p.desc, p.amount, acc?.type), bank: acc?.id || null, source: 'notif', createdAt: new Date().toISOString() };
+      const t = { id: uid(), date: p.date, time: p.time, amount: p.amount, desc: p.desc, cat: guessCat(p.desc, p.amount, acc?.type), bank: acc?.id || null, source: 'notif', nk: kind, createdAt: new Date().toISOString() };
       const meth = acc ? methodFromBank?.(acc) : null; if (meth) t.method = meth;
       db.txs.push(t); added.push(t);
     }
@@ -4111,9 +4123,9 @@
   function notifCardHtml() {
     if (!window.Android?.notifStatus) return '';
     if (window.Android.notifStatus() === 'none') return `<div class="card" id="notif-card"><div class="card-head"><div><h3>Registro automático</h3><p>Fica na versão “Automático” do app</p></div></div>
-      <p class="hint" style="display:block;margin:0">Nela, a notificação de compra ou Pix do banco vira um lançamento sozinha. O Android pede para pausar o Play Protect por um minuto na instalação, porque o app lê notificações. Ela instala por cima desta, sem perder nada.</p></div>`;
+      <p class="hint" style="display:block;margin:0">Nela, a notificação de compra ou Pix do banco (ou do Google Wallet, ao pagar por aproximação) vira um lançamento sozinha. O Android pede para pausar o Play Protect por um minuto na instalação, porque o app lê notificações. Ela instala por cima desta, sem perder nada.</p></div>`;
     const on = window.Android.notifStatus() === 'on', paused = db.autoNotif?.on === false;
-    return `<div class="card" id="notif-card"><div class="card-head"><div><h3>Registro automático</h3><p>Quando você paga, a notificação do banco vira um lançamento sozinha</p></div></div>
+    return `<div class="card" id="notif-card"><div class="card-head"><div><h3>Registro automático</h3><p>Quando você paga, a notificação do banco ou do Google Wallet vira um lançamento sozinha</p></div></div>
       <div class="toggle-row"><div class="grow"><b>${on ? (paused ? 'Pausado' : 'Ligado') : 'Desligado'}</b><small>${on ? (paused ? 'O app não está lendo as notificações agora.' : 'Compras, Pix e pagamentos que aparecem nas notificações entram no app com a marca “notificação”. Confira e edite quando quiser.') : 'Para ligar, permita que o Finanças Martins leia as notificações. Só as de compra e pagamento com valor em R$ são usadas; nada sai do celular.'}</small></div>
         <button class="switch ${on && !paused ? 'on' : ''}" id="notif-toggle" role="switch" aria-checked="${on && !paused}" aria-label="Registro automático"><i></i></button></div></div>`;
   }
