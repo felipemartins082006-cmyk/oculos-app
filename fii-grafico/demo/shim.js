@@ -35,6 +35,9 @@
   if (!localStorage.getItem("fii-recentes")) localStorage.setItem("fii-recentes", JSON.stringify(D.tickers));
   document.addEventListener("DOMContentLoaded", () => {
     const f = document.querySelector(".rodape .fontes");
+    // a página de demonstração não pode baixar arquivos: o CSV fica só no programa
+    const csv = document.getElementById("csv");
+    if (csv) csv.hidden = true;
     if (f) f.insertAdjacentHTML("afterbegin", "<b>Demonstração</b> com dados de 18/12/2026 de " + D.tickers.join(", ") + " · ");
   });
 })();

@@ -12,6 +12,7 @@ BASE = "http://127.0.0.1:47810"
 TICKERS = ["MXRF11", "HGLG11", "KNRI11", "XPML11", "BTLG11"]
 INTERVALOS = ["1m", "5m", "15m", "1h", "1d", "1wk", "1mo", "1y"]
 RAIZ = Path(__file__).resolve().parent.parent
+META = ('<meta name="claude:search" content="Gráfico interativo de fundos imobiliários que divide o preço da cota pelo rendimento do mês. Pesquise um FII, escolha o intervalo de 1 minuto a 1 ano e o período, e veja preço ÷ dividendo, preço em candles e o dividendo usado. Estilo de plataforma de gráficos financeiros, com dados de demonstração.">')
 
 
 def get(u):
@@ -39,6 +40,8 @@ def main():
                         "<script>window.__DEMO__=" + json.dumps(dados, separators=(",", ":")) + ";</script>\n"
                         "<script>" + shim + "</script>\n"
                         "<script>" + (web / "app.js").read_text(encoding="utf-8").replace("</script", "<\\/script") + "</script>")
+    titulo = "<title>FII · Preço ÷ Dividendo</title>"
+    html = html.replace(titulo, titulo + "\n" + META)
     (RAIZ / "demo.html").write_text(html, encoding="utf-8")
     print("demo.html gerado:", (RAIZ / "demo.html").stat().st_size // 1024, "KB")
 
