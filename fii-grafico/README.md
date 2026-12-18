@@ -13,6 +13,9 @@ O resultado é quantos meses de rendimento "pagam" uma cota (o "número
 mágico"). **Quanto mais baixo, mais barato o fundo está em relação ao que
 distribui.** O inverso é o dividend yield do mês (P/D = 100 → 1% no mês).
 
+> Também existe a versão **site**, sem instalar nada: veja [`../fii/`](../fii/README.md).
+> `go run . exportar <pasta>` gera os arquivos de dados que o site usa.
+
 ## Como abrir (Windows)
 
 1. Baixe o **`FIIGrafico.exe`** e coloque numa pasta qualquer.

@@ -1,0 +1,66 @@
+# Atualiza os dados do site FII · Preço ÷ Dividendo (pasta fii/).
+#
+# Baixa preços (Yahoo + B3) e rendimentos (Investidor10) de todos os FIIs,
+# gera os arquivos JSON e publica tudo no branch "fii-dados", que o site lê.
+# Roda de hora em hora durante o pregão e uma vez depois do fechamento.
+# Também dá para rodar na mão: aba Actions → "Dados do site de FIIs" → Run workflow.
+
+name: Dados do site de FIIs
+
+on:
+  schedule:
+    - cron: "10 13-21 * * 1-5"   # 10h10 às 18h10 (Brasília), seg a sex
+    - cron: "40 22 * * 1-5"      # 19h40, depois do fechamento
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fii-dados
+  cancel-in-progress: false
+
+jobs:
+  atualizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      FIIGRAFICO_CACHE: ${{ github.workspace }}/.cache-fii
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: fii-grafico/go.mod
+          cache: false
+
+      # arquivos diários da B3 e rendimentos já baixados (deixa as próximas rodadas rápidas)
+      - uses: actions/cache@v4
+        with:
+          path: .cache-fii
+          key: fii-cache-${{ github.run_id }}
+          restore-keys: fii-cache-
+
+      # começa dos dados já publicados: se um fundo falhar, fica a versão anterior dele
+      - name: Baixar dados atuais
+        run: |
+          git clone --depth 1 --branch fii-dados \
+            "https://github.com/${{ github.repository }}.git" dados \
+            || mkdir -p dados
+          rm -rf dados/.git
+
+      - name: Gerar dados
+        working-directory: fii-grafico
+        run: go run . exportar ../dados
+
+      - name: Publicar no branch fii-dados
+        working-directory: dados
+        run: |
+          git init -q -b fii-dados
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Dados de $(TZ=America/Sao_Paulo date '+%d/%m/%Y %H:%M')"
+          git push -q --force \
+            "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" \
+            fii-dados

@@ -589,6 +589,9 @@ var (
 	provCacheMu sync.Mutex
 )
 
+// validadeProventosDisco: por quanto tempo os rendimentos guardados em disco valem (0 = não usa disco).
+var validadeProventosDisco time.Duration
+
 type cacheProv struct {
 	lista  []Provento
 	quando time.Time
@@ -612,6 +615,17 @@ func proventos(ticker string) ([]Provento, string, error) {
 	provCacheMu.Unlock()
 	if ok && time.Since(c.quando) < 30*time.Minute {
 		return c.lista, "Investidor10", nil
+	}
+	// no modo exportação os rendimentos ficam guardados em disco por algumas horas
+	// (mudam no máximo uma vez por mês e a página do Investidor10 é pesada)
+	arqProv := filepath.Join(pastaCache, "proventos", ticker+".json")
+	if validadeProventosDisco > 0 {
+		if st, err := os.Stat(arqProv); err == nil && time.Since(st.ModTime()) < validadeProventosDisco {
+			var lista []Provento
+			if raw, err := os.ReadFile(arqProv); err == nil && json.Unmarshal(raw, &lista) == nil && len(lista) > 0 {
+				return lista, "Investidor10", nil
+			}
+		}
 	}
 	corpo, status, err := baixar("https://investidor10.com.br/fiis/" + strings.ToLower(ticker) + "/")
 	if err != nil {
@@ -654,6 +668,11 @@ func proventos(ticker string) ([]Provento, string, error) {
 	provCacheMu.Lock()
 	provCache[ticker] = cacheProv{lista: lista, quando: time.Now()}
 	provCacheMu.Unlock()
+	if validadeProventosDisco > 0 && len(lista) > 0 {
+		if raw, err := json.Marshal(lista); err == nil {
+			os.WriteFile(arqProv, raw, 0o644)
+		}
+	}
 	return lista, "Investidor10", nil
 }
 
@@ -680,7 +699,11 @@ func iniciarCache() {
 		base = os.TempDir()
 	}
 	pastaCache = filepath.Join(base, "FIIGrafico")
+	if p := os.Getenv("FIIGRAFICO_CACHE"); p != "" {
+		pastaCache = p
+	}
 	os.MkdirAll(filepath.Join(pastaCache, "b3"), 0o755)
+	os.MkdirAll(filepath.Join(pastaCache, "proventos"), 0o755)
 }
 
 // b3DiaEmCache devolve o dia se já estiver em memória/disco, sem baixar.

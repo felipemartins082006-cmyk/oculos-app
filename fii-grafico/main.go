@@ -54,6 +54,14 @@ func main() {
 	} else {
 		logger = log.New(os.Stderr, "", log.LstdFlags)
 	}
+	if len(os.Args) > 2 && os.Args[1] == "exportar" {
+		// gera os arquivos de dados do site (usado pelo GitHub Actions)
+		logger = log.New(os.Stderr, "", log.LstdFlags)
+		if err := exportar(os.Args[2]); err != nil {
+			logger.Fatalf("exportação falhou: %v", err)
+		}
+		return
+	}
 	semJanela := len(os.Args) > 1 && os.Args[1] == "--sem-janela"
 
 	// Se já estiver aberto, só mostra a janela de novo.
