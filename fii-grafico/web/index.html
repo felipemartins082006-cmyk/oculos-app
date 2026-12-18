@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FII · Preço ÷ Dividendo</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23257de0'/%3E%3Cpath d='M6 22l6-7 5 4 9-10' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topo">
+  <div class="marca"><span class="logo"></span><span>FII <b>Preço ÷ Dividendo</b></span></div>
+  <div class="busca">
+    <input id="busca" type="search" autocomplete="off" spellcheck="false"
+           placeholder="Pesquisar FII por código ou nome (ex.: MXRF11, logística, Kinea)">
+    <ul id="sugestoes" class="sugestoes" role="listbox" hidden></ul>
+  </div>
+  <div id="recentes" class="recentes"></div>
+</header>
+
+<section class="barra">
+  <div class="grupo" role="group" aria-label="Intervalo de cada barra">
+    <span class="rotulo">Intervalo</span>
+    <div class="seg" id="intervalos">
+      <button data-i="1m" title="1 minuto (últimos ~30 dias)">1 min</button>
+      <button data-i="5m" title="5 minutos (últimos 60 dias)">5 min</button>
+      <button data-i="15m" title="15 minutos (últimos 60 dias)">15 min</button>
+      <button data-i="1h" title="1 hora (últimos 2 anos)">1 h</button>
+      <button data-i="1d" class="ativo" title="Um ponto por pregão (todo o histórico)">Dia</button>
+      <button data-i="1wk" title="Um ponto por semana">Semana</button>
+      <button data-i="1mo" title="Um ponto por mês">Mês</button>
+      <button data-i="1y" title="Um ponto por ano">Ano</button>
+    </div>
+  </div>
+  <div class="grupo" role="group" aria-label="Período mostrado">
+    <span class="rotulo">Período</span>
+    <label class="campo">de <input id="de" type="date"></label>
+    <label class="campo">até <input id="ate" type="date"></label>
+    <button id="aplicar" class="btn">Aplicar</button>
+    <div class="seg pequeno" id="rapidos">
+      <button data-r="1D">1D</button><button data-r="5D">5D</button><button data-r="1M">1M</button>
+      <button data-r="3M">3M</button><button data-r="6M">6M</button><button data-r="YTD" title="Desde o início do ano">Ano</button>
+      <button data-r="1A">1A</button><button data-r="5A">5A</button><button data-r="MAX">Máx</button>
+    </div>
+  </div>
+  <div class="grupo">
+    <label class="campo" title="Qual rendimento entra na divisão">Dividendo
+      <select id="referencia">
+        <option value="ultimo">do mês (último anunciado)</option>
+        <option value="media12">média dos últimos 12 meses</option>
+      </select>
+    </label>
+    <label class="check" title="Somar amortizações ao rendimento do mês"><input id="amortizacao" type="checkbox"> amortizações</label>
+    <div class="seg pequeno" id="tipos">
+      <button data-t="linha" class="ativo">Linha</button><button data-t="candle">Candles</button>
+    </div>
+    <label class="check"><input id="log" type="checkbox"> escala log</label>
+    <button id="csv" class="btn" title="Baixar os dados do gráfico em CSV (abre no Excel)">CSV</button>
+  </div>
+</section>
+
+<section id="resumo" class="resumo" hidden>
+  <div class="titulo"><span id="r-ticker"></span><span id="r-nome" class="nome"></span></div>
+  <div class="stat hero"><span class="k">Preço ÷ dividendo</span><span class="v" id="r-pd"></span><span class="s" id="r-pd-s"></span></div>
+  <div class="stat"><span class="k">Preço</span><span class="v" id="r-preco"></span></div>
+  <div class="stat"><span class="k">Dividendo usado</span><span class="v" id="r-div"></span><span class="s" id="r-div-s"></span></div>
+  <div class="stat"><span class="k">DY do mês</span><span class="v" id="r-dy"></span><span class="s" id="r-dy-s"></span></div>
+  <div class="stat"><span class="k">No período visível</span><span class="v" id="r-media"></span><span class="s" id="r-faixa"></span></div>
+</section>
+
+<main class="area">
+  <div id="vazio" class="vazio">
+    <h1>Pesquise um fundo imobiliário</h1>
+    <p>O gráfico mostra o <b>preço da cota dividido pelo rendimento do mês</b>: quantos meses de
+      rendimento pagam uma cota (o "número mágico"). Quanto mais baixo, mais barato o fundo está em
+      relação ao que distribui.</p>
+    <p class="dica">Escolha o intervalo de cada ponto (de 1 minuto a 1 ano) e o período que quiser.
+      Arraste o gráfico para andar no tempo e use a roda do mouse para dar zoom.</p>
+  </div>
+  <div id="grafico" class="grafico" hidden></div>
+  <div id="legenda" class="legenda" hidden></div>
+  <div id="paineis" class="paineis" hidden>
+    <span style="--p:0">Preço ÷ dividendo</span>
+    <span style="--p:1">Preço da cota (R$)</span>
+    <span style="--p:2">Dividendo usado na divisão (R$)</span>
+  </div>
+  <div id="carregando" class="carregando" hidden><div class="giro"></div><span>Carregando…</span></div>
+</main>
+
+<footer class="rodape">
+  <span id="msg" class="msg"></span>
+  <span id="b3" class="b3"></span>
+  <span class="fontes">Preços: Yahoo Finance, calibrados com o fechamento oficial da B3 · Rendimentos: Investidor10 ·
+    Gráfico: <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView Lightweight Charts™</a> · Não é recomendação de investimento.</span>
+</footer>
+
+<script src="lightweight-charts.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
