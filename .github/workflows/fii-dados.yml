@@ -1,15 +1,16 @@
 # Atualiza os dados do site FII · Preço ÷ Dividendo (pasta fii/).
 #
-# Baixa preços (Yahoo + B3) e rendimentos (Investidor10) de todos os FIIs,
-# gera os arquivos JSON e publica tudo no branch "fii-dados", que o site lê.
-# Roda de hora em hora durante o pregão e uma vez depois do fechamento.
+# Baixa preços (Yahoo + B3) e proventos (Investidor10) de todos os FIIs e ações,
+# CDI (Banco Central), Ibovespa e IFIX, gera os arquivos JSON e publica tudo no
+# branch "fii-dados", que o site lê.
+# Roda a cada 2 horas durante o pregão e uma vez depois do fechamento.
 # Também dá para rodar na mão: aba Actions → "Dados do site de FIIs" → Run workflow.
 
 name: Dados do site de FIIs
 
 on:
   schedule:
-    - cron: "10 13-21 * * 1-5"   # 10h10 às 18h10 (Brasília), seg a sex
+    - cron: "10 13-21/2 * * 1-5" # 10h10, 12h10, 14h10, 16h10 e 18h10 (Brasília), seg a sex
     - cron: "40 22 * * 1-5"      # 19h40, depois do fechamento
   workflow_dispatch:
 

@@ -3,24 +3,26 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FII · Preço ÷ Dividendo</title>
-<meta name="description" content="Gráfico do preço da cota dividido pelo rendimento do mês para todos os fundos imobiliários da B3, de 1 minuto a 1 ano, com ranking e comparação.">
+<title>Preço ÷ Dividendo · FIIs e ações da B3</title>
+<meta name="description" content="Preço dividido pelo dividendo de todos os FIIs e ações da B3: gráfico de 1 minuto a 1 ano com a cotação sobreposta, ranking, comparação, backtest de estratégias e simulador Monte Carlo.">
 <meta name="theme-color" content="#257de0">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23257de0'/%3E%3Cpath d='M6 22l6-7 5 4 9-10' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="topo">
-  <a class="marca" href="#"><span class="logo"></span><span>FII <b>Preço ÷ Dividendo</b></span></a>
+  <a class="marca" href="#"><span class="logo"></span><span><b>Preço ÷ Dividendo</b></span></a>
   <div class="busca">
     <input id="busca" type="search" autocomplete="off" spellcheck="false"
-           placeholder="Pesquisar FII (ex.: MXRF11, logística, Kinea)" aria-label="Pesquisar FII">
+           placeholder="Pesquisar FII ou ação (ex.: MXRF11, PETR4, logística)" aria-label="Pesquisar FII ou ação">
     <ul id="sugestoes" class="sugestoes" role="listbox" hidden></ul>
   </div>
   <nav class="abas" aria-label="Seções">
     <a href="#" data-v="grafico">Gráfico</a>
     <a href="#ranking" data-v="ranking">Ranking</a>
     <a href="#comparar" data-v="comparar">Comparar</a>
+    <a href="#backtest" data-v="backtest">Backtest</a>
+    <a href="#simulador" data-v="simulador">Simulador</a>
     <a href="#sobre" data-v="sobre">Como funciona</a>
   </nav>
 </header>
@@ -28,113 +30,165 @@
 <!-- ================================================================ Gráfico -->
 <section id="v-grafico" class="visao">
   <div class="barra">
-    <div class="grupo" role="group" aria-label="Intervalo de cada barra">
-      <span class="rotulo">Intervalo</span>
-      <div class="seg" id="intervalos">
-        <button data-i="1m" title="1 minuto (últimos ~30 dias)">1 min</button>
-        <button data-i="5m" title="5 minutos (últimos 60 dias)">5 min</button>
-        <button data-i="15m" title="15 minutos (últimos 60 dias)">15 min</button>
-        <button data-i="1h" title="1 hora (últimos 2 anos)">1 h</button>
-        <button data-i="1d" class="ativo" title="Um ponto por pregão (todo o histórico)">Dia</button>
-        <button data-i="1wk" title="Um ponto por semana">Semana</button>
-        <button data-i="1mo" title="Um ponto por mês">Mês</button>
-        <button data-i="1y" title="Um ponto por ano">Ano</button>
+    <div class="linha-barra">
+      <div class="grupo">
+        <span class="rotulo">Intervalo</span>
+        <div class="seg" id="intervalos">
+          <button data-i="1m" title="1 minuto (últimos 7 dias)">1 min</button>
+          <button data-i="5m" title="5 minutos (últimos 60 dias)">5 min</button>
+          <button data-i="15m" title="15 minutos (últimos 60 dias)">15 min</button>
+          <button data-i="1h" title="1 hora (últimos 2 anos)">1 h</button>
+          <button data-i="1d" class="ativo" title="Um ponto por pregão (todo o histórico)">Dia</button>
+          <button data-i="1wk" title="Um ponto por semana">Semana</button>
+          <button data-i="1mo" title="Um ponto por mês">Mês</button>
+          <button data-i="1y" title="Um ponto por ano">Ano</button>
+        </div>
+      </div>
+      <div class="grupo">
+        <span class="rotulo">Período</span>
+        <div class="seg pequeno" id="rapidos">
+          <button data-r="1D">1D</button><button data-r="5D">5D</button><button data-r="1M">1M</button>
+          <button data-r="3M">3M</button><button data-r="6M">6M</button><button data-r="YTD" title="Desde o início do ano">Ano</button>
+          <button data-r="1A">1A</button><button data-r="5A">5A</button><button data-r="MAX">Máx</button>
+        </div>
+        <label class="campo"><input id="de" type="date" aria-label="De"></label>
+        <span class="rotulo">até</span>
+        <label class="campo"><input id="ate" type="date" aria-label="Até"></label>
+        <button id="aplicar" class="btn">Aplicar</button>
       </div>
     </div>
-    <div class="grupo" role="group" aria-label="Período mostrado">
-      <span class="rotulo">Período</span>
-      <label class="campo">de <input id="de" type="date"></label>
-      <label class="campo">até <input id="ate" type="date"></label>
-      <button id="aplicar" class="btn">Aplicar</button>
-      <div class="seg pequeno" id="rapidos">
-        <button data-r="1D">1D</button><button data-r="5D">5D</button><button data-r="1M">1M</button>
-        <button data-r="3M">3M</button><button data-r="6M">6M</button><button data-r="YTD" title="Desde o início do ano">Ano</button>
-        <button data-r="1A">1A</button><button data-r="5A">5A</button><button data-r="MAX">Máx</button>
+    <button type="button" id="mais-opcoes" class="btn so-celular" aria-expanded="false">Opções do gráfico ▾</button>
+    <div class="linha-barra" id="opcoes-grafico">
+      <div class="grupo">
+        <span class="rotulo">Ver</span>
+        <div class="seg" id="visoes">
+          <button data-p="pd" class="ativo" title="Preço dividido pelo dividendo">Preço ÷ dividendo</button>
+          <button data-p="preco" title="Cotação em R$">Cotação</button>
+          <button data-p="dy" title="Dividend yield anualizado">DY</button>
+        </div>
+        <label class="check destaque" title="Desenha a cotação por cima do gráfico principal, com a escala à esquerda">
+          <input id="sobrepor" type="checkbox" checked> <span id="sobrepor-txt">cotação por cima</span></label>
       </div>
-    </div>
-    <div class="grupo">
-      <label class="campo" title="Qual rendimento entra na divisão">Dividendo
-        <select id="referencia">
-          <option value="ultimo">do mês (último anunciado)</option>
-          <option value="media12">média dos últimos 12 meses</option>
-        </select>
-      </label>
-      <label class="check" title="Somar amortizações ao rendimento do mês"><input id="amortizacao" type="checkbox"> amortizações</label>
-      <div class="seg pequeno" id="tipos">
-        <button data-t="linha" class="ativo">Linha</button><button data-t="candle">Candles</button>
+      <div class="grupo">
+        <span class="rotulo">Painéis</span>
+        <label class="check"><input id="painel-preco" type="checkbox" checked> cotação</label>
+        <label class="check"><input id="painel-div" type="checkbox" checked> proventos</label>
       </div>
-      <label class="check"><input id="log" type="checkbox"> escala log</label>
-      <button id="csv" class="btn" title="Baixar os dados do gráfico em CSV (abre no Excel)">CSV</button>
+      <div class="grupo">
+        <span class="rotulo">Estilo</span>
+        <div class="seg pequeno" id="tipos">
+          <button data-t="linha" class="ativo">Linha</button><button data-t="candle">Candles</button>
+        </div>
+        <label class="check"><input id="log" type="checkbox"> log</label>
+      </div>
+      <div class="grupo">
+        <label class="campo" id="campo-referencia" title="Qual provento entra na divisão"><span class="rotulo">Dividendo</span>
+          <select id="referencia">
+            <option value="ultimo">do mês (último anunciado)</option>
+            <option value="media12">média mensal de 12 meses</option>
+          </select>
+        </label>
+        <label class="check" id="campo-amortizacao" title="Somar amortizações ao rendimento do mês"><input id="amortizacao" type="checkbox"> amortizações</label>
+        <button id="csv" class="btn" title="Baixar os dados do gráfico em CSV (abre no Excel)">CSV</button>
+      </div>
     </div>
   </div>
 
   <div id="resumo" class="resumo" hidden>
-    <div class="titulo"><span id="r-ticker"></span><span id="r-nome" class="nome"></span></div>
+    <div class="titulo"><span><span id="r-ticker"></span> <span id="r-classe" class="selo"></span></span><span id="r-nome" class="nome"></span></div>
     <div class="stat hero"><span class="k">Preço ÷ dividendo</span><span class="v" id="r-pd"></span><span class="s" id="r-pd-s"></span></div>
-    <div class="stat"><span class="k">Preço</span><span class="v" id="r-preco"></span></div>
-    <div class="stat"><span class="k">Dividendo usado</span><span class="v" id="r-div"></span><span class="s" id="r-div-s"></span></div>
-    <div class="stat"><span class="k">DY do mês</span><span class="v" id="r-dy"></span><span class="s" id="r-dy-s"></span></div>
+    <div class="stat"><span class="k">Cotação</span><span class="v" id="r-preco"></span><span class="s" id="r-preco-s"></span></div>
+    <div class="stat"><span class="k" id="r-div-k">Dividendo usado</span><span class="v" id="r-div"></span><span class="s" id="r-div-s"></span></div>
+    <div class="stat"><span class="k">DY</span><span class="v" id="r-dy"></span><span class="s" id="r-dy-s"></span></div>
     <div class="stat"><span class="k">No período visível</span><span class="v" id="r-media"></span><span class="s" id="r-faixa"></span></div>
+    <div class="acoes-resumo">
+      <button class="btn" id="r-comparar">Comparar</button>
+      <button class="btn" id="r-backtest">Backtest</button>
+    </div>
   </div>
 
   <div class="area">
     <div id="vazio" class="vazio">
-      <h1>Quantos meses de rendimento pagam uma cota?</h1>
-      <p>Pesquise um fundo imobiliário e veja o <b>preço da cota dividido pelo rendimento do mês</b> ao longo
-        do tempo, de 1 minuto a 1 ano. Quanto mais baixo, mais barato o fundo está em relação ao que distribui.</p>
-      <div id="atalhos-inicio" class="atalhos"></div>
-      <p class="dica">Ou veja o <a href="#ranking">ranking de todos os FIIs</a> e
-        <a href="#comparar">compare fundos lado a lado</a>.</p>
+      <h1>Quantos meses de provento pagam o preço?</h1>
+      <p>Pesquise qualquer <b>FII</b> ou <b>ação</b> da B3 e veja o <b>preço dividido pelo dividendo</b> ao longo do
+        tempo, de 1 minuto a 1 ano, com a cotação por cima. Quanto mais baixo, mais barato em relação ao que distribui.</p>
+      <h2 class="mini">FIIs mais negociados</h2>
+      <div id="atalhos-fii" class="atalhos"></div>
+      <h2 class="mini">Ações mais negociadas</h2>
+      <div id="atalhos-acao" class="atalhos"></div>
+      <div class="cartoes-inicio">
+        <a href="#ranking" class="cartao"><b>Ranking</b><span>Todos os FIIs e ações ordenados por P/D, desconto e DY</span></a>
+        <a href="#comparar" class="cartao"><b>Comparar</b><span>Vários ativos no mesmo gráfico</span></a>
+        <a href="#backtest" class="cartao"><b>Backtest</b><span>Teste estratégias de comprar barato pelo P/D</span></a>
+        <a href="#simulador" class="cartao"><b>Simulador</b><span>Monte Carlo de carteiras</span></a>
+      </div>
     </div>
     <div id="grafico" class="grafico" hidden></div>
     <div id="legenda" class="legenda" hidden></div>
-    <div id="paineis" class="paineis" hidden>
-      <span>Preço ÷ dividendo</span>
-      <span>Preço da cota (R$)</span>
-      <span>Dividendo usado na divisão (R$)</span>
-    </div>
+    <div id="paineis" class="paineis" hidden></div>
     <div id="carregando" class="carregando" hidden><div class="giro"></div><span>Carregando…</span></div>
   </div>
   <p id="msg" class="msg"></p>
 </section>
 
 <!-- ================================================================ Ranking -->
-<section id="v-ranking" class="visao pagina" hidden>
+<section id="v-ranking" class="visao pagina larga" hidden>
   <div class="cabeca">
-    <h1>Ranking de FIIs por preço ÷ dividendo</h1>
-    <p>O <b>P/D atual</b> é o preço de hoje dividido pelo último rendimento mensal. A coluna <b>vs. média</b> compara
-      com a média histórica do próprio fundo: negativo quer dizer que ele está mais barato do que costuma estar.
-      Clique numa linha para abrir o gráfico; clique no título de uma coluna para ordenar.</p>
+    <h1>Ranking por preço ÷ dividendo</h1>
+    <p id="rk-explica"></p>
   </div>
   <div class="filtros">
+    <div class="seg" id="rk-mercado">
+      <button data-m="fii" class="ativo">FIIs</button><button data-m="acao">Ações</button>
+    </div>
     <input id="rk-busca" type="search" placeholder="Filtrar por código ou nome" aria-label="Filtrar">
-    <label class="campo">Liquidez diária
+    <label class="campo">Liquidez/dia
       <select id="rk-liq">
         <option value="0">qualquer</option>
-        <option value="100000" selected>a partir de R$ 100 mil</option>
-        <option value="1000000">a partir de R$ 1 milhão</option>
-        <option value="5000000">a partir de R$ 5 milhões</option>
+        <option value="100000" selected>R$ 100 mil +</option>
+        <option value="1000000">R$ 1 milhão +</option>
+        <option value="5000000">R$ 5 milhões +</option>
+        <option value="20000000">R$ 20 milhões +</option>
       </select>
     </label>
     <label class="campo">Histórico
       <select id="rk-hist">
         <option value="0">qualquer</option>
-        <option value="12" selected>12 meses ou mais</option>
-        <option value="36">3 anos ou mais</option>
-        <option value="60">5 anos ou mais</option>
+        <option value="12" selected>12 meses +</option>
+        <option value="36">3 anos +</option>
+        <option value="60">5 anos +</option>
+      </select>
+    </label>
+    <label class="campo">Só com P/D
+      <select id="rk-compd">
+        <option value="1" selected>sim</option>
+        <option value="0">não</option>
       </select>
     </label>
     <span id="rk-conta" class="conta"></span>
   </div>
+  <div class="ordem-barra">
+    <span class="rotulo">Ordenar por</span>
+    <div id="rk-ordem" class="chips"></div>
+    <label class="check" title="Cada clique num título acrescenta um critério de desempate (ou use Shift + clique)">
+      <input id="rk-multi" type="checkbox"> várias colunas</label>
+  </div>
+  <div id="rk-selecao" class="selecao" hidden>
+    <span id="rk-sel-txt"></span>
+    <button class="btn primario" id="rk-sel-comparar">Comparar selecionados</button>
+    <button class="btn" id="rk-sel-backtest">Backtest com selecionados</button>
+    <button class="btn" id="rk-sel-limpar">Limpar seleção</button>
+  </div>
   <div class="tabela-rolagem">
     <table id="rk-tabela" class="ranking">
       <thead><tr>
-        <th data-c="t" class="esq">FII</th>
+        <th class="sel"><input type="checkbox" id="rk-todos" aria-label="Selecionar todos os visíveis"></th>
+        <th data-c="t" class="esq">Ativo</th>
         <th data-c="p">Preço</th>
-        <th data-c="dv">Dividendo do mês</th>
+        <th data-c="dv" id="rk-th-dv">Dividendo do mês</th>
         <th data-c="pd">P/D atual</th>
         <th data-c="md">P/D médio</th>
-        <th data-c="vs">vs. média</th>
+        <th data-c="vs" title="P/D atual comparado com a média histórica do próprio ativo">vs. média</th>
         <th data-c="pc" title="Em quantos % dos meses do histórico o P/D foi menor que o de hoje">Posição no histórico</th>
         <th data-c="dy">DY 12 meses</th>
         <th data-c="vol">Liquidez/dia</th>
@@ -145,79 +199,265 @@
 </section>
 
 <!-- ================================================================ Comparar -->
-<section id="v-comparar" class="visao pagina" hidden>
+<section id="v-comparar" class="visao pagina larga" hidden>
   <div class="cabeca">
-    <h1>Comparar FIIs</h1>
-    <p>Preço ÷ dividendo de vários fundos no mesmo gráfico. Cada ponto é um mês: preço de fechamento na data com
-      dividido pelo rendimento daquele mês.</p>
+    <h1>Comparar</h1>
+    <p>Quantos FIIs e ações você quiser no mesmo gráfico, mês a mês.</p>
   </div>
   <div class="filtros">
     <div class="busca pequena">
-      <input id="cp-busca" type="search" autocomplete="off" placeholder="Adicionar FII (até 6)" aria-label="Adicionar FII">
+      <input id="cp-busca" type="search" autocomplete="off" placeholder="Adicionar FII ou ação" aria-label="Adicionar ativo">
       <ul id="cp-sugestoes" class="sugestoes" role="listbox" hidden></ul>
     </div>
-    <div id="cp-chips" class="chips"></div>
-    <div class="seg pequeno" id="cp-periodo">
-      <button data-a="3">3A</button><button data-a="5">5A</button><button data-a="10">10A</button><button data-a="0" class="ativo">Máx</button>
+    <div class="seg" id="cp-medida">
+      <button data-v="pd" class="ativo">P/D</button><button data-v="preco" title="Cotação com base 100 no início do período">Cotação (base 100)</button><button data-v="dy" title="Proventos dos últimos 12 meses ÷ preço">DY 12m</button>
     </div>
-    <label class="check"><input id="cp-log" type="checkbox"> escala log</label>
+    <div class="seg pequeno" id="cp-periodo">
+      <button data-a="1">1A</button><button data-a="3">3A</button><button data-a="5">5A</button><button data-a="10">10A</button><button data-a="0" class="ativo">Máx</button>
+    </div>
+    <label class="check"><input id="cp-log" type="checkbox"> log</label>
+    <button class="btn" id="cp-limpar">Limpar</button>
   </div>
+  <div id="cp-chips" class="chips cp-chips"></div>
   <div class="area-cp">
     <div id="cp-grafico" class="grafico"></div>
     <div id="cp-legenda" class="legenda" hidden></div>
-    <div id="cp-vazio" class="vazio pequeno">Adicione fundos para comparar.</div>
+    <div id="cp-vazio" class="vazio pequeno">Adicione ativos para comparar.</div>
   </div>
   <div id="cp-tabela" class="cp-tabela"></div>
+</section>
+
+<!-- ================================================================ Backtest -->
+<section id="v-backtest" class="visao pagina larga" hidden>
+  <div class="cabeca">
+    <h1>Backtest pelo preço ÷ dividendo</h1>
+    <p>Teste no histórico estratégias que compram quando o P/D está baixo e vendem quando está alto. Tudo mês a mês,
+      só com o que se sabia em cada data, proventos reinvestidos e dinheiro parado rendendo CDI.</p>
+  </div>
+  <div class="bt-layout">
+    <form id="bt-form" class="bt-form" onsubmit="return false">
+      <fieldset>
+        <legend>Estratégia</legend>
+        <div class="seg largo" id="bt-modo">
+          <button type="button" data-m="ativo" class="ativo">Um ativo</button>
+          <button type="button" data-m="carteira">Carteira dos mais baratos</button>
+        </div>
+      </fieldset>
+
+      <fieldset id="bt-f-ativo">
+        <legend>Ativo</legend>
+        <div class="busca pequena cheia">
+          <input id="bt-busca" type="search" autocomplete="off" placeholder="FII ou ação" aria-label="Ativo do backtest">
+          <ul id="bt-sugestoes" class="sugestoes" role="listbox" hidden></ul>
+        </div>
+        <label class="campo bloco">Regra
+          <select id="bt-regra">
+            <option value="media">P/D comparado com a média do próprio ativo</option>
+            <option value="fixo">P/D com limites fixos</option>
+          </select>
+        </label>
+        <div class="dupla" id="bt-regra-media">
+          <label class="campo bloco">Compra com P/D abaixo da média em
+            <span class="sufixo"><input id="bt-compra-pct" type="number" value="10" min="0" max="90" step="1">%</span></label>
+          <label class="campo bloco">Vende com P/D acima da média em
+            <span class="sufixo"><input id="bt-venda-pct" type="number" value="10" min="-50" max="200" step="1">%</span></label>
+        </div>
+        <div class="dupla" id="bt-regra-fixo" hidden>
+          <label class="campo bloco">Compra com P/D até <input id="bt-compra-pd" type="number" value="100" min="1" step="1"></label>
+          <label class="campo bloco">Vende com P/D de <input id="bt-venda-pd" type="number" value="130" min="1" step="1"></label>
+        </div>
+      </fieldset>
+
+      <fieldset id="bt-f-carteira" hidden>
+        <legend>Carteira</legend>
+        <label class="campo bloco">Universo
+          <select id="bt-universo">
+            <option value="fii">Todos os FIIs</option>
+            <option value="acao">Todas as ações</option>
+            <option value="todos">FIIs e ações</option>
+            <option value="sel">Só os selecionados no ranking</option>
+          </select>
+        </label>
+        <label class="campo bloco">Escolher os mais baratos por
+          <select id="bt-criterio">
+            <option value="desconto">maior desconto do P/D vs. a própria média</option>
+            <option value="pd">menor P/D</option>
+            <option value="dy">maior DY dos últimos 12 meses</option>
+          </select>
+        </label>
+        <div class="dupla">
+          <label class="campo bloco">Quantos ativos <input id="bt-n" type="number" value="10" min="1" max="100" step="1"></label>
+          <label class="campo bloco">Rebalancear
+            <select id="bt-rebal">
+              <option value="1">todo mês</option>
+              <option value="3" selected>a cada 3 meses</option>
+              <option value="6">a cada 6 meses</option>
+              <option value="12">uma vez por ano</option>
+            </select>
+          </label>
+        </div>
+        <div class="dupla">
+          <label class="campo bloco">Liquidez mínima/dia
+            <select id="bt-liq">
+              <option value="0">qualquer</option>
+              <option value="100" selected>R$ 100 mil</option>
+              <option value="500">R$ 500 mil</option>
+              <option value="1000">R$ 1 milhão</option>
+              <option value="5000">R$ 5 milhões</option>
+            </select>
+          </label>
+          <label class="campo bloco">Histórico mínimo
+            <select id="bt-hist">
+              <option value="12" selected>12 meses</option>
+              <option value="24">2 anos</option>
+              <option value="36">3 anos</option>
+            </select>
+          </label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Período e dinheiro</legend>
+        <div class="dupla">
+          <label class="campo bloco">De <input id="bt-de" type="month"></label>
+          <label class="campo bloco">Até <input id="bt-ate" type="month"></label>
+        </div>
+        <div class="dupla">
+          <label class="campo bloco">Aporte inicial (R$) <input id="bt-inicial" type="number" value="10000" min="0" step="1000"></label>
+          <label class="campo bloco">Aporte mensal (R$) <input id="bt-mensal" type="number" value="0" min="0" step="100"></label>
+        </div>
+        <label class="campo bloco">Custo por compra/venda
+          <span class="sufixo"><input id="bt-custo" type="number" value="0.1" min="0" max="5" step="0.05">%</span></label>
+      </fieldset>
+      <button type="button" class="btn primario cheio" id="bt-rodar">Rodar backtest</button>
+      <p class="nota">Ainda não tem um ativo? Marque vários no <a href="#ranking">ranking</a> e use "Backtest com selecionados".</p>
+    </form>
+
+    <div class="bt-resultado">
+      <div id="bt-vazio" class="vazio pequeno bt-vazio">Escolha a estratégia e clique em <b>Rodar backtest</b>.</div>
+      <div id="bt-saida" hidden>
+        <div id="bt-cartoes" class="cartoes"></div>
+        <div class="bloco-grafico">
+          <div class="titulo-grafico">
+            <h2>Patrimônio</h2>
+            <label class="check"><input id="bt-log" type="checkbox" checked> log</label>
+          </div>
+          <div class="area-bt"><div id="bt-grafico" class="grafico"></div><div id="bt-legenda" class="legenda" hidden></div></div>
+        </div>
+        <div class="bloco-grafico">
+          <div class="titulo-grafico"><h2>Queda desde o topo</h2></div>
+          <div class="area-bt baixa"><div id="bt-dd" class="grafico"></div></div>
+        </div>
+        <div class="bloco-grafico">
+          <div class="titulo-grafico">
+            <h2>Projeção Monte Carlo da estratégia</h2>
+            <label class="campo">Anos <input id="mc-anos" type="number" value="10" min="1" max="40" step="1"></label>
+            <label class="campo">Cenários
+              <select id="mc-n"><option>1000</option><option selected>5000</option><option>20000</option></select></label>
+            <button class="btn" id="mc-rodar">Simular</button>
+          </div>
+          <p class="nota">Sorteia blocos de 6 meses dos retornos mensais que a estratégia teve no backtest (bootstrap em blocos)
+            e projeta o patrimônio com os mesmos aportes. Para carteiras completas, use o <a href="#simulador">Simulador</a>.</p>
+          <div class="area-bt"><div id="mc-grafico" class="grafico"></div><div id="mc-legenda" class="legenda" hidden></div></div>
+          <div id="mc-tabela"></div>
+        </div>
+        <div class="bloco-grafico">
+          <h2>Retorno por ano</h2>
+          <div id="bt-anos" class="tabela-rolagem"></div>
+        </div>
+        <div class="bloco-grafico">
+          <h2 id="bt-ops-titulo">Operações</h2>
+          <div id="bt-ops" class="tabela-rolagem ops"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ Simulador -->
+<section id="v-simulador" class="visao" hidden>
+  <div class="sim-barra">
+    <span><b>Simulador Martins</b> · Monte Carlo, backtest e otimização de carteiras com mais de 11 mil ativos
+      (ações, FIIs, ETFs, Tesouro, fundos, EUA, cripto).</span>
+    <a href="simulador/index.html" target="_blank" rel="noopener" class="btn">Abrir em tela cheia</a>
+  </div>
+  <iframe id="sim-frame" title="Simulador Martins" loading="lazy"></iframe>
 </section>
 
 <!-- ================================================================ Sobre -->
 <section id="v-sobre" class="visao pagina texto" hidden>
   <h1>Como funciona</h1>
   <h2>O número</h2>
-  <p><b>P/D = preço da cota ÷ rendimento do mês.</b> Ele diz quantos meses de rendimento "pagam" uma cota. Também é
-    conhecido como número mágico: com essa quantidade de cotas, o rendimento de um mês compra uma cota nova.
-    O inverso é o dividend yield do mês: P/D 100 = 1% ao mês (~12% ao ano).</p>
-  <p>Quanto mais baixo, mais barato o fundo está em relação ao que distribui. Compare cada fundo principalmente com o
-    <b>próprio histórico</b>: fundos de papel, tijolo e fundos de fundos têm níveis diferentes.</p>
-  <h2>Como cada ponto é calculado</h2>
+  <p><b>P/D = preço ÷ dividendo mensal.</b> Diz quantos meses de provento "pagam" o preço: com essa quantidade de cotas, o
+    provento de um mês compra uma cota nova (o "número mágico"). O inverso é o dividend yield: P/D 100 = 1% ao mês, cerca de
+    12% ao ano.</p>
   <ul>
-    <li><b>Rendimento do mês:</b> soma dos rendimentos com data com naquele mês, por cota. Amortizações ficam de fora,
-      a não ser que você marque "amortizações".</li>
-    <li><b>Em cada ponto do gráfico</b> (de 1 minuto a 1 ano), o preço daquele momento é dividido pelo último rendimento
-      anunciado até ali. Ou, se preferir, pela média dos últimos 12 meses.</li>
-    <li>Se o fundo ficou mais de ~2 meses sem pagar, o ponto fica vazio em vez de usar um rendimento velho.</li>
-    <li>No <b>ranking</b> e no <b>comparar</b>, o histórico é mensal: fechamento na data com ÷ rendimento do mês.</li>
+    <li><b>FIIs:</b> preço ÷ rendimento do mês (soma dos rendimentos com data com naquele mês). Também dá para usar a média
+      dos últimos 12 meses.</li>
+    <li><b>Ações:</b> como pagam de forma irregular, o dividendo mensal é a <b>média dos últimos 12 meses</b>: soma de
+      dividendos e JCP (valor bruto) com data com nos 12 meses anteriores, dividida por 12.</li>
   </ul>
+  <p>Quanto mais baixo, mais barato em relação ao que distribui. Compare cada ativo principalmente com o <b>próprio
+    histórico</b>: setores e tipos de fundo têm níveis diferentes.</p>
+  <h2>Gráfico</h2>
+  <ul>
+    <li>Em "Ver" você escolhe o gráfico principal: preço ÷ dividendo, cotação ou DY. A opção <b>por cima</b> desenha a
+      cotação (ou o P/D, quando o principal é a cotação) no mesmo gráfico, com a escala à esquerda.</li>
+    <li>Cada ponto, de 1 minuto a 1 ano, usa o último provento conhecido até ali. Se um FII ficou mais de ~2 meses sem
+      pagar, o ponto fica vazio.</li>
+  </ul>
+  <h2>Ranking e comparação</h2>
+  <ul>
+    <li>No ranking, o histórico é mensal: FII = fechamento na data com ÷ rendimento do mês; ação = fechamento do fim do mês
+      ÷ média mensal de 12 meses. "vs. média" compara o P/D de hoje com a média desse histórico. A média do P/D é tirada pelo yield (média harmônica): um período em que o ativo quase não pagou daria um P/D enorme e distorceria a média simples.</li>
+    <li>Para ordenar por mais de uma coluna, marque "várias colunas" ou use Shift + clique.</li>
+    <li>Na comparação, todos os ativos usam o fechamento do fim de cada mês.</li>
+  </ul>
+  <h2>Backtest</h2>
+  <ul>
+    <li>Mês a mês: no fechamento de cada mês a estratégia olha o P/D (e a média do P/D até aquele mês, nunca do futuro) e
+      decide o que segurar no mês seguinte.</li>
+    <li>O retorno de um mês é a variação do preço mais os proventos com data com no mês, reinvestidos. Fora do mercado, o
+      dinheiro rende o CDI. O custo informado é cobrado sobre o valor comprado e vendido.</li>
+    <li>Limites: só entram ativos negociados hoje (os que deixaram de existir ficam de fora, o que melhora um pouco os
+      resultados), não há imposto, e o passado não garante o futuro.</li>
+  </ul>
+  <h2>Simulador</h2>
+  <p>O <b>Simulador Martins</b> faz Monte Carlo de carteiras com mais de 11 mil ativos (ações, FIIs, ETFs, Tesouro, fundos
+    da CVM, EUA e cripto), com aportes, saques, rebalanceamento e otimizador. Os dados dele são de novembro de 2026.</p>
   <h2>De onde vêm os dados</h2>
   <ul>
-    <li><b>Preços:</b> Yahoo Finance, calibrados com o fechamento oficial da B3 no último pregão de cada mês (o Yahoo
-      entrega o histórico de FIIs levemente ajustado e às vezes com erros de escala, que são descartados).</li>
-    <li><b>Rendimentos:</b> Investidor10 (data com e valor com 8 casas), com o Yahoo Finance de reserva.</li>
-    <li><b>Lista de FIIs:</b> fundos imobiliários negociados na B3 nos últimos pregões.</li>
-    <li>Preço e rendimento ficam na mesma base, corrigidos por desdobramentos e grupamentos.</li>
+    <li><b>Preços:</b> Yahoo Finance, calibrados com o fechamento oficial da B3 no último pregão de cada mês.</li>
+    <li><b>Proventos:</b> Investidor10 (data com e valor), com o Yahoo Finance de reserva.</li>
+    <li><b>Lista de ativos:</b> FIIs e ações (ON, PN e units) negociados na B3 nos últimos pregões.</li>
+    <li><b>CDI:</b> Banco Central (série 4391). <b>Ibovespa e IFIX:</b> Yahoo Finance.</li>
   </ul>
   <h2>Atualização e limites</h2>
   <ul>
-    <li id="sobre-atualizacao">Os dados são atualizados automaticamente de hora em hora durante o pregão e uma vez
-      depois do fechamento. Os preços do Yahoo têm cerca de 15 minutos de atraso.</li>
-    <li>Histórico disponível: <b>1 minuto</b> nos últimos ~30 dias; <b>5 e 15 minutos</b> nos últimos 60 dias;
-      <b>1 hora</b> nos últimos 2 anos; <b>dia, semana, mês e ano</b> em todo o histórico do fundo.</li>
+    <li>Os dados são atualizados automaticamente a cada 2 horas durante o pregão e uma vez depois do fechamento. Os preços
+      do Yahoo têm cerca de 15 minutos de atraso.</li>
+    <li>Histórico: <b>1 minuto</b> nos últimos 7 dias; <b>5 e 15 minutos</b> nos últimos 60 dias; <b>1 hora</b> nos
+      últimos 2 anos; <b>dia, semana, mês e ano</b> em todo o histórico.</li>
   </ul>
   <h2>Programa para computador</h2>
-  <p>A mesma ferramenta existe como programa para Windows, que busca os dados na hora, sem esperar a atualização do site:
-    <a href="../fii-grafico/FIIGrafico.exe">baixar FIIGrafico.exe</a>
-    (<a href="https://github.com/felipemartins082006-cmyk/oculos-app/tree/main/fii-grafico">instruções</a>).</p>
+  <p>A versão para Windows (só FIIs) busca os dados na hora:
+    <a href="https://github.com/felipemartins082006-cmyk/oculos-app/tree/main/fii-grafico">FIIGrafico</a>.</p>
   <p class="aviso-legal">Ferramenta de estudo. Não é recomendação de investimento.</p>
 </section>
 
 <footer class="rodape">
   <span id="atualizado"></span>
-  <span class="fontes">Preços: Yahoo Finance + B3 · Rendimentos: Investidor10 ·
+  <span class="fontes">Preços: Yahoo Finance + B3 · Proventos: Investidor10 · CDI: Banco Central ·
     Gráficos: <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView Lightweight Charts™</a> ·
     Não é recomendação de investimento.</span>
 </footer>
 
 <script src="lightweight-charts.js"></script>
-<script src="app.js"></script>
+<script src="js/comum.js"></script>
+<script src="js/grafico.js"></script>
+<script src="js/ranking.js"></script>
+<script src="js/comparar.js"></script>
+<script src="js/backtest.js"></script>
+<script src="js/app.js"></script>
 </body>
 </html>

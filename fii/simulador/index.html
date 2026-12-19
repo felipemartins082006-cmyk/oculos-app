@@ -1,0 +1,572 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#11171f" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light dark">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Simulador">
+<title>Simulador Martins</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="bar">
+  <div class="bar-in gut">
+    <div class="brand">
+      <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 18c5-1 9-4 18-12"/><path d="M3 18c6-.5 11-3 18-7" opacity=".55"/><path d="M3 18c6 0 12-1 18-3" opacity=".3"/></svg></span>
+      <div><h1>Simulador Martins</h1><p>Monte Carlo · B3, fundos, EUA e cripto</p></div>
+    </div>
+    <div class="bar-r"><span class="stamp" id="stamp"></span></div>
+  </div>
+  <nav class="tabs gut" role="tablist" aria-label="Seções">
+    <button role="tab" data-v="carteiras" type="button">Carteiras</button>
+    <button role="tab" data-v="explorar" type="button">Explorar</button>
+    <button role="tab" data-v="simulacao" type="button">Simulação</button>
+    <button role="tab" data-v="historico" type="button">Histórico</button>
+    <button role="tab" data-v="analise" type="button">Análise</button>
+    <button role="tab" data-v="otimizar" type="button">Otimizar</button>
+    <button role="tab" data-v="metodo" type="button">Metodologia</button>
+  </nav>
+</header>
+
+<main class="gut">
+  <!-- ======================= CARTEIRAS ======================= -->
+  <section class="view" id="v-carteiras" role="tabpanel">
+    <div class="layout">
+      <div class="col">
+        <section class="panel">
+          <div class="ph"><h2>Carteiras</h2><span class="meta">quantas quiser, comparadas lado a lado</span></div>
+          <div class="pb">
+            <div class="cart-tabs" id="cart-tabs"></div>
+            <div class="form">
+              <div class="field full">
+                <label class="lbl" for="cart-nome">Nome da carteira</label>
+                <div class="inp"><input id="cart-nome" maxlength="28" autocomplete="off" style="text-align:left;font-family:var(--sans)"></div>
+              </div>
+            </div>
+            <div class="field">
+              <span class="lbl">Modelos prontos</span>
+              <div class="presets" id="presets"></div>
+            </div>
+            <div class="alloc" id="alloc" aria-hidden="true"></div>
+            <div class="alloc-leg" id="alloc-leg"></div>
+          </div>
+          <div class="tbl-wrap"><table id="holdings"></table></div>
+          <p class="stale" id="cart-aviso" hidden style="margin:10px 14px 0"></p>
+          <div class="sum" id="sum"></div>
+          <div class="btns">
+            <button class="btn grow primary" id="btn-add" type="button"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Adicionar ativos</button>
+            <button class="btn" id="btn-equal" type="button">Pesos iguais</button>
+            <button class="btn" id="btn-dup" type="button" title="Duplicar carteira">Duplicar</button>
+            <button class="btn" id="btn-del" type="button" title="Excluir carteira">Excluir</button>
+          </div>
+        </section>
+      </div>
+      <div class="col">
+        <section class="panel">
+          <div class="ph"><h2>Resumo histórico das carteiras</h2><span class="meta" id="resumo-meta"></span></div>
+          <div class="tbl-wrap"><table id="tbl-resumo"></table></div>
+          <div class="pb"><p class="help">Cada carteira usa o maior histórico em comum dos seus próprios ativos, com rebalanceamento mensal e valores em reais (ativos em dólar convertidos pelo câmbio do mês). Sharpe = (retorno − CDI) ÷ volatilidade.</p></div>
+        </section>
+        <section class="panel">
+          <div class="ph"><h2>Base de dados</h2></div>
+          <div class="tbl-wrap"><table id="tbl-base"></table></div>
+          <div class="pb"><p class="help" id="base-help"></p></div>
+        </section>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= SIMULAÇÃO ======================= -->
+  <section class="view" id="v-explorar" role="tabpanel">
+    <div class="layout">
+      <div class="col ctl">
+        <section class="panel">
+          <div class="ph"><h2>O mar de opções</h2><span class="meta" id="ex-meta"></span></div>
+          <div class="pb">
+            <div class="field"><span class="lbl">Classes (toque para marcar várias)</span><div class="chips wrap" id="ex-classes"></div></div>
+            <div class="field"><label class="lbl" for="ex-busca">Procurar (código ou nome)</label><div class="inp"><input id="ex-busca" type="search" autocomplete="off" placeholder="ex.: PETR4, Solana, Kinea, IPCA 2035"></div></div>
+            <div class="form">
+              <div class="field"><span class="lbl">Janela (anos de passado)</span><div class="livre" id="nj-ex-janela"><div class="inp"><input inputmode="numeric" autocomplete="off" aria-label="Anos de passado no explorador"><span>anos</span></div><button type="button" class="btn" data-max>Máximo</button></div></div>
+              <div class="field"><label class="lbl" for="ex-min">Histórico mínimo</label><div class="inp"><input id="ex-min" inputmode="numeric" autocomplete="off"><span>meses</span></div></div>
+            </div>
+            <div class="field"><span class="lbl">Visão</span>
+              <div class="seg full" id="seg-ex-modo"><button type="button" data-v="2d">Mapa 2D</button><button type="button" data-v="3d">Nuvem 3D</button><button type="button" data-v="rank">Ranking</button></div></div>
+            <div class="form">
+              <div class="field"><label class="lbl" for="ex-x">Eixo horizontal</label><select id="ex-x" class="sel"></select></div>
+              <div class="field"><label class="lbl" for="ex-y">Eixo vertical</label><select id="ex-y" class="sel"></select></div>
+              <div class="field" id="f-ex-z"><label class="lbl" for="ex-z">Profundidade (3D)</label><select id="ex-z" class="sel"></select></div>
+              <div class="field"><label class="lbl" for="ex-cor">Cor</label><select id="ex-cor" class="sel"></select></div>
+            </div>
+            <p class="help">Cada ponto é um ativo, com dados reais da janela escolhida (em reais; ativos em dólar convertidos pelo câmbio). Passe o cursor ou o dedo para ver; toque ou clique para abrir o ativo. No mapa: arraste para mover, role ou pince para aproximar, toque duplo volta ao início. Na nuvem 3D: arraste para girar.</p>
+          </div>
+        </section>
+      </div>
+      <div class="col">
+        <section class="panel">
+          <div class="ph"><h2 id="ex-titulo">Mapa</h2><span class="meta" id="ex-conta"></span></div>
+          <div class="ex-box" id="ex-box">
+            <canvas id="ex-canvas" aria-label="Mapa interativo dos ativos"></canvas>
+            <div class="ex-tip" id="ex-tip" hidden></div>
+            <div class="ex-ctl"><button type="button" class="btn" id="ex-girar" hidden>Girar sozinho</button><button type="button" class="btn" id="ex-reset">Ver tudo</button></div>
+          </div>
+          <div class="legend" id="ex-leg"></div>
+          <div id="ex-eixos"></div>
+        </section>
+        <section class="panel" id="ex-det-panel" hidden>
+          <div class="ph"><h2 id="ex-det-t">Ativo</h2><span class="meta" id="ex-det-m"></span></div>
+          <div class="pb">
+            <div class="kpis" id="ex-det-kpis"></div>
+            <div class="readout" id="ex-det-read">Passe o cursor no gráfico para ver cada mês.</div>
+            <div class="chart" id="ex-det-chart"></div>
+            <div class="legend" id="ex-det-leg"></div>
+            <div class="btns" style="padding:8px 0 0" id="ex-det-btns"></div>
+          </div>
+        </section>
+        <section class="panel">
+          <div class="ph"><h2 id="ex-rank-t">Ranking</h2><span class="meta">toque no título da coluna para ordenar</span></div>
+          <div class="tbl-wrap"><table id="ex-rank"></table></div>
+        </section>
+      </div>
+    </div>
+  </section>
+
+  <section class="view" id="v-simulacao" role="tabpanel">
+    <div class="layout">
+      <div class="col ctl">
+        <section class="panel">
+          <div class="ph"><h2>Plano</h2></div>
+          <div class="pb">
+            <div class="form">
+              <div class="field"><label class="lbl" for="in-inicial">Aporte inicial</label><div class="inp"><span>R$</span><input id="in-inicial" inputmode="numeric" autocomplete="off"></div></div>
+              <div class="field"><label class="lbl" for="in-aporte">Aporte mensal</label><div class="inp"><span>R$</span><input id="in-aporte" inputmode="numeric" autocomplete="off"></div></div>
+              <div class="field full"><label class="lbl" for="in-anos">Horizonte</label><div class="range"><input type="range" id="in-anos" min="1" max="60" step="1"><output id="out-anos" for="in-anos"></output></div></div>
+              <div class="field"><label class="lbl" for="in-meta">Meta (opcional)</label><div class="inp"><span>R$</span><input id="in-meta" inputmode="numeric" autocomplete="off" placeholder="1.000.000"></div></div>
+              <div class="field"><label class="lbl" for="in-reaj">Aumento real do aporte</label><div class="inp"><input id="in-reaj" inputmode="decimal" autocomplete="off"><span>% a.a.</span></div></div>
+            </div>
+            <label class="chk"><span>Aporte corrigido pelo IPCA<small>O aporte acompanha a inflação todo mês</small></span><input type="checkbox" id="in-corrige"></label>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="ph"><h2>Retiradas (aposentadoria)</h2><label class="tog"><input type="checkbox" id="in-saque-on"><span>Ativar</span></label></div>
+          <div class="pb" id="saque-body">
+            <div class="form">
+              <div class="field"><label class="lbl" for="in-saque-ano">Começa no ano</label><div class="inp"><input id="in-saque-ano" inputmode="numeric" autocomplete="off"></div></div>
+              <div class="field"><label class="lbl" for="in-saque">Saque mensal</label><div class="inp"><span>R$</span><input id="in-saque" inputmode="numeric" autocomplete="off"></div></div>
+            </div>
+            <label class="chk"><span>Saque corrigido pelo IPCA<small>Mantém o poder de compra da renda</small></span><input type="checkbox" id="in-saque-corrige"></label>
+            <p class="help">Os aportes param quando as retiradas começam. A simulação mostra a chance de o dinheiro acabar antes do fim do horizonte.</p>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="ph"><h2>Modelo</h2></div>
+          <div class="pb">
+            <div class="field">
+              <span class="lbl">Modelo de retornos (como sortear o futuro)</span>
+              <div class="seg full wrap" id="seg-metodo">
+                <button type="button" data-v="boot">Bootstrap</button>
+                <button type="button" data-v="bloco">Blocos</button>
+                <button type="button" data-v="estac">Blocos aleatórios</button>
+                <button type="button" data-v="normal">Normal</button>
+                <button type="button" data-v="t">t-Student</button>
+              </div>
+              <p class="help" id="metodo-help"></p>
+            </div>
+            <div class="field" id="f-bloco">
+              <span class="lbl">Tamanho do bloco</span>
+              <div class="inp"><input id="in-bloco" inputmode="numeric" autocomplete="off" aria-label="Tamanho do bloco em meses"><span>meses</span></div>
+            </div>
+            <div class="field">
+              <span class="lbl">Janela histórica (quantos anos de passado usar)</span>
+              <div class="livre" id="nj-janela"><div class="inp"><input inputmode="numeric" autocomplete="off" aria-label="Anos de passado"><span>anos</span></div><button type="button" class="btn" data-max>Máximo</button></div>
+              <p class="help" id="janela-help"></p>
+            </div>
+            <div class="field">
+              <span class="lbl">Ativos mais novos que a janela</span>
+              <div class="seg full wrap" id="seg-curto">
+                <button type="button" data-v="redistribuir">Entram quando começam</button><button type="button" data-v="cortar">Cortar a janela</button>
+              </div>
+              <p class="help" id="curto-help"></p>
+            </div>
+            <div class="field">
+              <span class="lbl">Rebalanceamento (voltar aos pesos-alvo)</span>
+              <div class="seg full" id="seg-rebal">
+                <button type="button" data-v="1">Mensal</button><button type="button" data-v="3">Trimestral</button><button type="button" data-v="12">Anual</button><button type="button" data-v="0">Nunca</button>
+              </div>
+              <p class="help" id="rebal-help"></p>
+            </div>
+            <div class="field">
+              <span class="lbl">Ativos em dólar</span>
+              <div class="seg full" id="seg-cambio">
+                <button type="button" data-v="1">Converter pelo câmbio</button><button type="button" data-v="0">Sem variação cambial</button>
+              </div>
+            </div>
+            <div class="field">
+              <label class="lbl" for="in-ajuste">Ajuste no retorno esperado</label>
+              <div class="range"><input type="range" id="in-ajuste" min="-6" max="4" step="0.5"><output id="out-ajuste" for="in-ajuste"></output></div>
+              <p class="help">Desloca o retorno dos ativos de risco, em p.p. (pontos percentuais) ao ano. Não mexe no CDI nem na renda fixa por modelo. Negativo = mais conservador que o passado.</p>
+            </div>
+            <div class="form">
+              <div class="field"><label class="lbl" for="in-taxa">Custo anual extra (% a.a., ao ano)</label><div class="inp"><input id="in-taxa" inputmode="decimal" autocomplete="off"><span>% a.a.</span></div></div>
+              <div class="field"><label class="lbl" for="in-ir">IR (Imposto de Renda) sobre o ganho</label><div class="inp"><input id="in-ir" inputmode="decimal" autocomplete="off"><span>%</span></div></div>
+            </div>
+            <p class="help">Custo extra: taxa de custódia, consultoria etc. (fundos já vêm líquidos das próprias taxas). IR: cobrado uma vez no resgate final sobre o ganho nominal, nas carteiras e no CDI. Use 0 para ignorar.</p>
+            <div class="field">
+              <span class="lbl">Cenários (rodadas)</span>
+              <div class="seg full wrap" id="seg-n"><button type="button" data-v="10000">10 mil</button><button type="button" data-v="100000">100 mil</button><button type="button" data-v="1000000">1 milhão</button><button type="button" data-v="10000000">10 milhões</button><button type="button" data-v="100000000">100 milhões</button></div>
+              <div class="inp" style="margin-top:8px"><input id="in-n" inputmode="numeric" autocomplete="off" aria-label="Número de cenários"><span>cenários</span></div>
+              <p class="help" id="n-help"></p>
+            </div>
+            <label class="chk"><span>Valores reais<small>Resultados em reais de hoje, descontada a inflação (IPCA, índice oficial de inflação)</small></span><input type="checkbox" id="in-real"></label>
+            <p class="err" id="err" hidden></p>
+            <button class="run" id="btn-sim" type="button"><svg class="ic" viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></svg><span id="btn-sim-label">Rodar simulação</span></button>
+            <div class="progresso" id="prog" hidden><i id="prog-barra"></i></div>
+            <button class="btn" id="btn-parar" type="button" hidden>Parar simulação</button>
+          </div>
+        </section>
+      </div>
+
+      <div class="col" id="res">
+        <div class="stale" id="stale" hidden>Os parâmetros ou as carteiras mudaram desde a última simulação. <button class="link" type="button" id="btn-rerun">Rodar de novo</button></div>
+        <div class="runline" id="runline"></div>
+        <p class="stale" id="aviso" hidden></p>
+        <section class="panel" id="cmp-panel">
+          <div class="ph"><h2>Comparação</h2><span class="meta">mesmos cenários para todas</span></div>
+          <div class="tbl-wrap"><table id="tbl-cmp"></table></div>
+        </section>
+        <div class="seg" id="seg-ver" aria-label="Carteira em detalhe"></div>
+        <div class="kpis" id="kpis" aria-live="polite"></div>
+        <section class="panel">
+          <div class="ph"><h2>Projeção do patrimônio</h2><span class="meta" id="fan-meta"></span></div>
+          <div class="readout" id="readout">Toque ou passe o cursor no gráfico para ver cada ano.</div>
+          <div class="chart" id="fan"></div>
+          <div class="legend" id="fan-leg"></div>
+        </section>
+        <section class="panel">
+          <div class="ph"><h2>Montanha de probabilidades (3D)</h2><span class="meta" id="mt-meta"></span></div>
+          <div class="readout" id="mt-read">Cada fatia é um ano; a altura mostra onde os cenários se concentram. Arraste para girar e passe o cursor ou o dedo na montanha.</div>
+          <div class="ex-box mt-box"><canvas id="mt-canvas" aria-label="Montanha 3D da distribuição do patrimônio ao longo dos anos"></canvas><div class="ex-tip" id="mt-tip" hidden></div><div class="ex-ctl"><button type="button" class="btn" id="mt-girar">Girar sozinho</button></div></div>
+          <div class="legend" id="mt-leg"></div>
+          <div id="mt-eixos"></div>
+        </section>
+        <div class="grid2">
+          <section class="panel">
+            <div class="ph"><h2>Distribuição final</h2><span class="meta" id="hist-meta"></span></div>
+            <div class="chart" id="hist"></div>
+            <div class="pb" style="padding-top:4px"><p class="help" id="hist-help"></p></div>
+          </section>
+          <section class="panel">
+            <div class="ph"><h2>Percentis</h2><span class="meta" id="pct-meta"></span></div>
+            <div class="tbl-wrap"><table id="tbl-pct"></table></div>
+            <div class="pb"><p class="help" id="pct-help"></p></div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= HISTÓRICO ======================= -->
+  <section class="view" id="v-historico" role="tabpanel">
+    <div class="col">
+      <section class="panel">
+        <div class="ph"><h2>Como as carteiras teriam ido</h2><span class="meta" id="bt-meta"></span></div>
+        <div class="pb row-ctl">
+          <div class="field"><span class="lbl">Valores</span><div class="seg" id="seg-bt-modo"><button type="button" data-v="unit">R$ 10 mil investidos</button><button type="button" data-v="plano">Com o seu plano</button></div></div>
+          <div class="field"><span class="lbl">Escala</span><div class="seg" id="seg-bt-escala"><button type="button" data-v="lin">Linear</button><button type="button" data-v="log">Log</button></div></div>
+          <div class="field"><span class="lbl">Janela (anos de passado)</span><div class="livre" id="nj-bt-janela"><div class="inp"><input inputmode="numeric" autocomplete="off" aria-label="Anos de passado no histórico"><span>anos</span></div><button type="button" class="btn" data-max>Máximo</button></div></div>
+          <div class="field"><span class="lbl">Comparar com</span><div class="checks" id="bt-bench"></div></div>
+        </div>
+        <p class="stale" id="bt-aviso" hidden style="margin:0 14px 10px"></p>
+        <div class="readout" id="bt-readout">Toque ou passe o cursor no gráfico para ver cada mês.</div>
+        <div class="chart" id="bt-chart"></div>
+        <div class="legend" id="bt-leg"></div>
+      </section>
+      <section class="panel">
+        <div class="ph"><h2>Quedas do topo (drawdown)</h2><span class="meta">% abaixo do pico anterior</span></div>
+        <div class="chart" id="dd-chart"></div>
+      </section>
+      <section class="panel">
+        <div class="ph"><h2>Superfície de retornos (3D)</h2><span class="meta" id="sr-meta"></span></div>
+        <div class="pb row-ctl"><div class="field"><span class="lbl">Carteira</span><div class="seg" id="seg-sr"></div></div></div>
+        <div class="readout" id="sr-read">Para cada ano de início (X) e cada prazo em anos (Z), a altura é o retorno ao ano que a carteira entregou de verdade. Passe o cursor ou o dedo na superfície.</div>
+        <div class="ex-box c3d-box"><canvas id="sr-canvas" aria-label="Superfície 3D de retornos por ano de início e prazo"></canvas><div class="ex-tip" id="sr-tip" hidden></div><div class="ex-ctl"><button type="button" class="btn" id="sr-girar">Girar sozinho</button></div></div>
+        <div class="legend" id="sr-leg"></div>
+        <div id="sr-eixos"></div>
+      </section>
+      <section class="panel">
+        <div class="ph"><h2>Métricas de risco e retorno</h2><span class="meta" id="met-meta"></span></div>
+        <div class="tbl-wrap"><table id="tbl-met" class="wide"></table></div>
+        <div class="pb"><p class="help">Retorno e volatilidade anualizados. Sharpe e Sortino usam o CDI como taxa livre de risco. VaR 95%: perda mensal que só foi superada em 5% dos meses; CVaR: a perda média nesses piores meses. Beta e correlação contra o Ibovespa.</p></div>
+      </section>
+      <section class="panel">
+        <div class="ph"><h2>Retorno por ano</h2><span class="meta">ano-calendário · * ano incompleto</span></div>
+        <div class="tbl-wrap"><table id="tbl-anos" class="wide"></table></div>
+      </section>
+    </div>
+  </section>
+
+  <!-- ======================= ANÁLISE ======================= -->
+  <section class="view" id="v-analise" role="tabpanel">
+    <div class="col">
+      <div class="seg" id="seg-an" aria-label="Carteira analisada"></div>
+      <div class="runline" id="an-runline"></div>
+      <div class="grid2">
+        <section class="panel">
+          <div class="ph"><h2>Contribuição para o risco</h2><span class="meta">peso × risco</span></div>
+          <div class="pb" id="risk-bars"></div>
+          <div class="pb" style="padding-top:0"><p class="help">Quanto da volatilidade total vem de cada ativo. Um ativo pode ter 10% do dinheiro e 30% do risco.</p></div>
+        </section>
+        <section class="panel">
+          <div class="ph"><h2>Correlação entre os ativos</h2><span class="meta" id="corr-meta"></span></div>
+          <div class="tbl-wrap"><table id="tbl-corr" class="heat"></table></div>
+          <div class="pb"><p class="help">1 = sobem e caem juntos; 0 = sem relação; negativo = um compensa o outro. Correlações baixas são o que faz a diversificação funcionar.</p></div>
+        </section>
+      </div>
+      <section class="panel">
+        <div class="ph"><h2>Fronteira eficiente</h2><span class="meta" id="ef-meta"></span></div>
+        <div class="chart" id="ef-chart"></div>
+        <div class="legend" id="ef-leg"></div>
+        <div class="tbl-wrap"><table id="tbl-ef" class="wide"></table></div>
+        <div class="pb"><p class="help">Cada ponto é uma combinação de pesos dos mesmos ativos (sem venda a descoberto). A fronteira mostra o maior retorno histórico para cada nível de risco. É otimização pelo passado: use como referência, não como previsão.</p></div>
+      </section>
+    </div>
+  </section>
+
+
+  <!-- ======================= OTIMIZAR ======================= -->
+  <section class="view" id="v-otimizar" role="tabpanel">
+    <div class="layout">
+      <div class="col ctl">
+        <section class="panel">
+          <div class="ph"><h2>Universo</h2><span class="meta" id="ot-univ-meta"></span></div>
+          <div class="pb">
+            <div class="field"><span class="lbl">De onde vêm os ativos</span>
+              <div class="seg full" id="seg-ot-fonte"><button type="button" data-v="filtro">Filtrar a base</button><button type="button" data-v="cart">Ativos de uma carteira</button></div></div>
+            <div class="field" id="ot-filtro"><span class="lbl">Classes (toque para marcar várias)</span><div class="chips wrap" id="ot-classes"></div>
+              <div class="form" style="margin-top:8px">
+                <div class="field"><label class="lbl" for="ot-min">Histórico mínimo</label><div class="inp"><input id="ot-min" inputmode="decimal" autocomplete="off"><span>anos</span></div></div>
+                <div class="field"><span class="lbl">Maiores do universo</span><div class="livre" id="nj-ot-max"><div class="inp"><input inputmode="numeric" autocomplete="off" aria-label="Quantos ativos no universo"><span>ativos</span></div><button type="button" class="btn" data-max>Todos</button></div></div>
+              </div></div>
+            <div class="field" id="ot-cart"><span class="lbl">Carteira</span><div class="seg full" id="seg-ot-cart"></div></div>
+            <div class="field"><span class="lbl">Janela de otimização</span>
+              <div class="livre" id="nj-ot-janela"><div class="inp"><input inputmode="numeric" autocomplete="off" aria-label="Anos da janela de otimização"><span>anos</span></div><button type="button" class="btn" data-max>Máximo</button></div>
+              <p class="help" id="ot-janela-help">Só entram ativos com dados em toda a janela. Máximo: a janela começa no ativo mais novo do universo.</p></div>
+          </div>
+        </section>
+        <section class="panel">
+          <div class="ph"><h2>Objetivo e limites</h2></div>
+          <div class="pb">
+            <div class="field"><span class="lbl">Objetivo</span>
+              <div class="seg full wrap" id="seg-ot-obj"><button type="button" data-v="sharpe">Máx. Sharpe (retorno por risco)</button><button type="button" data-v="minvar">Mín. risco</button><button type="button" data-v="paridade">Paridade de risco</button><button type="button" data-v="alvo">Risco-alvo</button></div>
+              <p class="help" id="ot-obj-help"></p></div>
+            <div class="form">
+              <div class="field" id="f-ot-vol"><label class="lbl" for="ot-vol">Volatilidade-alvo (oscilação ao ano)</label><div class="inp"><input id="ot-vol" inputmode="decimal"><span>% a.a.</span></div></div>
+              <div class="field"><label class="lbl" for="ot-peso">Peso máximo</label><div class="inp"><input id="ot-peso" inputmode="decimal"><span>%</span></div></div>
+              <div class="field"><label class="lbl" for="ot-nmax">Nº máximo de ativos</label><div class="inp"><input id="ot-nmax" inputmode="numeric"></div></div>
+              <div class="field"><label class="lbl" for="ot-dd">Queda máxima tolerada</label><div class="inp"><input id="ot-dd" inputmode="decimal" autocomplete="off" placeholder="sem limite"><span>%</span></div></div>
+            </div>
+            <div class="field"><span class="lbl">Retorno ao ano (em R$)</span>
+              <div class="seg full" id="seg-ot-ret"><button type="button" data-v="livre">Livre</button><button type="button" data-v="min">Acima de</button><button type="button" data-v="igual">Igual a</button><button type="button" data-v="entre">Entre</button></div>
+              <div class="form" id="ot-ret-campos" style="margin-top:8px">
+                <div class="field"><label class="lbl" for="ot-ret-a" id="ot-ret-a-lbl">Mínimo</label><div class="inp"><input id="ot-ret-a" inputmode="decimal" autocomplete="off"><span>% a.a.</span></div></div>
+                <div class="field" id="f-ot-ret-b"><label class="lbl" for="ot-ret-b">Máximo</label><div class="inp"><input id="ot-ret-b" inputmode="decimal" autocomplete="off"><span>% a.a.</span></div></div>
+              </div>
+              <div class="seg full" id="seg-ot-retbase" style="margin-top:8px"><button type="button" data-v="est">Retorno estimado (encolhido)</button><button type="button" data-v="hist">Retorno histórico</button></div>
+              <p class="help" id="ot-ret-help"></p></div>
+            <label class="chk"><span>Pelo menos 1 ativo de cada classe marcada<small>Com várias classes, cada uma entra com o seu melhor ativo para o objetivo e os limites escolhidos (peso mínimo de 2%)</small></span><input type="checkbox" id="ot-cada"></label>
+            <label class="chk"><span>Reamostragem (50×)<small>Repete a otimização em 50 versões sorteadas do histórico e tira a média: pesos mais estáveis e menos ajustados ao acaso</small></span><input type="checkbox" id="ot-reamostra"></label>
+            <p class="err" id="ot-err" hidden></p>
+            <button class="run" id="btn-ot" type="button"><svg class="ic" viewBox="0 0 24 24"><path d="M4 18l6-6 4 4 6-8"/><circle cx="20" cy="8" r="1.5"/></svg><span id="btn-ot-label">Otimizar</span></button>
+          </div>
+        </section>
+      </div>
+      <div class="col" id="ot-res">
+        <section class="panel" id="cb-panel">
+          <div class="ph"><h2>Mapa 3D das combinações de classes</h2><span class="meta" id="cb-meta"></span></div>
+          <div class="pb" style="display:grid;gap:10px">
+            <p class="help" id="cb-help"></p>
+            <div class="form">
+              <div class="field"><span class="lbl">Classes por combinação (até)</span><div class="livre" id="nj-cb-k"><div class="inp"><input inputmode="numeric" autocomplete="off" aria-label="Máximo de classes por combinação"><span>classes</span></div><button type="button" class="btn" data-max>Todas</button></div></div>
+              <div class="field"><label class="lbl" for="cb-n">Ativos por classe</label><div class="inp"><input id="cb-n" inputmode="numeric" autocomplete="off"><span>maiores</span></div></div>
+              <div class="field"><label class="lbl" for="cb-x">Eixo horizontal</label><select id="cb-x" class="sel"></select></div>
+              <div class="field"><label class="lbl" for="cb-y">Eixo vertical</label><select id="cb-y" class="sel"></select></div>
+              <div class="field"><label class="lbl" for="cb-z">Profundidade</label><select id="cb-z" class="sel"></select></div>
+              <div class="field"><label class="lbl" for="cb-cor">Cor</label><select id="cb-cor" class="sel"></select></div>
+            </div>
+            <button class="run" id="btn-cb" type="button"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z M12 12l8-4.5 M12 12v9 M12 12L4 7.5"/></svg><span id="btn-cb-label">Gerar mapa</span></button>
+          </div>
+          <div class="readout" id="cb-read">Cada ponto é uma combinação de classes já otimizada. Gere o mapa para ver retorno, volatilidade, Sharpe e queda máxima de todas as combinações de uma vez.</div>
+          <div class="ex-box c3d-box"><canvas id="cb-canvas" aria-label="Mapa 3D das combinações de classes"></canvas><div class="ex-tip" id="cb-tip" hidden></div><div class="ex-ctl"><button type="button" class="btn" id="cb-girar">Girar sozinho</button></div></div>
+          <div class="legend" id="cb-leg"></div>
+          <div id="cb-eixos"></div>
+          <div class="tbl-wrap"><table id="cb-tab"></table></div>
+        </section>
+        <div class="runline" id="ot-runline"></div>
+        <div class="kpis" id="ot-kpis"></div>
+        <section class="panel">
+          <div class="ph"><h2>Carteira otimizada</h2><span class="meta" id="ot-pesos-meta"></span></div>
+          <div class="tbl-wrap"><table id="ot-pesos"></table></div>
+          <div class="pb"><div class="btns" id="ot-salvar" style="padding:0"></div></div>
+        </section>
+        <section class="panel">
+          <div class="ph"><h2>Fronteira eficiente</h2><span class="meta">risco × retorno histórico, em R$</span></div>
+          <div class="chart" id="ot-chart"></div>
+          <div class="legend" id="ot-leg"></div>
+        </section>
+        <section class="panel">
+          <div class="ph"><h2>Fronteira em 3D</h2><span class="meta">volatilidade × retorno × queda máxima</span></div>
+          <div class="readout" id="o3-read">Cada ponto é um ativo do universo; o destaque é a carteira otimizada. Passe o cursor ou o dedo para ver.</div>
+          <div class="ex-box c3d-box"><canvas id="o3-canvas" aria-label="Fronteira 3D: volatilidade, retorno e queda máxima"></canvas><div class="ex-tip" id="o3-tip" hidden></div><div class="ex-ctl"><button type="button" class="btn" id="o3-girar">Girar sozinho</button></div></div>
+          <div class="legend" id="o3-leg"></div>
+          <div id="o3-eixos"></div>
+        </section>
+        <section class="panel">
+          <div class="ph"><h2>Teste fora da amostra</h2><span class="meta" id="ot-wf-meta"></span></div>
+          <div class="tbl-wrap"><table id="ot-wf"></table></div>
+          <div class="pb"><p class="help">Retorno ao ano no treino e depois. A otimização é refeita só com os anos mais antigos da janela e medida nos últimos, que ela não viu. Se o retorno "depois" cai muito em relação ao "treino", os pesos estavam ajustados a ruído do passado.</p></div>
+        </section>
+        <section class="panel">
+          <div class="ph"><h2>Como funciona</h2></div>
+          <div class="pb"><p class="help">Médias encolhidas para a média geral (James-Stein) e covariância de Ledoit-Wolf reduzem o erro de estimação. Sem venda a descoberto; soma de 100%. Máximo Sharpe usa o CDI como taxa livre de risco. Paridade de risco iguala a contribuição de cada ativo para a volatilidade. Restrições de retorno e de queda máxima: o otimizador procura a melhor carteira do objetivo escolhido que respeite os limites (penalidade crescente sobre o quanto falta); se o limite for impossível no universo, mostra o mais perto que dá para chegar. A queda máxima é medida no histórico da janela, mês a mês, em reais. Para escolher pela chance de atingir uma meta e para mais objetivos (mínimo CVaR, Sortino), use a versão Python.</p></div>
+        </section>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= METODOLOGIA ======================= -->
+  <section class="view" id="v-metodo" role="tabpanel">
+    <div class="col">
+      <section class="panel">
+        <div class="ph"><h2>Glossário</h2><span class="meta">siglas e termos usados no app</span></div>
+        <div class="tbl-wrap"><table class="glos"><tbody>
+          <tr><td class="t"><b>a.a.</b></td><td class="t">Ao ano.</td></tr>
+          <tr><td class="t"><b>p.p.</b></td><td class="t">Pontos percentuais: de 8% para 10% são 2 p.p.</td></tr>
+          <tr><td class="t"><b>CDI</b></td><td class="t">Certificado de Depósito Interbancário: taxa de juros entre bancos, referência da renda fixa (anda junto com a Selic).</td></tr>
+          <tr><td class="t"><b>IPCA</b></td><td class="t">Índice Nacional de Preços ao Consumidor Amplo: a inflação oficial do Brasil (IBGE).</td></tr>
+          <tr><td class="t"><b>IR</b></td><td class="t">Imposto de Renda.</td></tr>
+          <tr><td class="t"><b>B3</b></td><td class="t">Brasil, Bolsa, Balcão: a bolsa de valores brasileira.</td></tr>
+          <tr><td class="t"><b>CVM</b></td><td class="t">Comissão de Valores Mobiliários: o órgão que regula o mercado; publica os dados dos fundos.</td></tr>
+          <tr><td class="t"><b>FII</b></td><td class="t">Fundo de Investimento Imobiliário. <b>De papel</b>: investe em títulos de crédito imobiliário (CRI). <b>De tijolo</b>: em imóveis (galpões, shoppings, escritórios). <b>Híbrido</b>: mistura os dois.</td></tr>
+          <tr><td class="t"><b>CRI</b></td><td class="t">Certificado de Recebíveis Imobiliários: título de dívida lastreado em créditos de imóveis.</td></tr>
+          <tr><td class="t"><b>Fiagro</b></td><td class="t">Fundo de Investimento nas Cadeias Produtivas Agroindustriais (agronegócio).</td></tr>
+          <tr><td class="t"><b>FI-Infra</b></td><td class="t">Fundo de investimento em debêntures de infraestrutura (isentas de IR para pessoa física).</td></tr>
+          <tr><td class="t"><b>ETF</b></td><td class="t">Exchange Traded Fund: fundo de índice negociado na bolsa (ex.: BOVA11 segue o Ibovespa; SPY segue o S&amp;P 500).</td></tr>
+          <tr><td class="t"><b>S&amp;P 500</b></td><td class="t">Índice das 500 maiores empresas dos EUA (Standard &amp; Poor's).</td></tr>
+          <tr><td class="t"><b>IFIX</b></td><td class="t">Índice de Fundos Imobiliários da B3.</td></tr>
+          <tr><td class="t"><b>Ibovespa</b></td><td class="t">Principal índice de ações da B3.</td></tr>
+          <tr><td class="t"><b>JCP</b></td><td class="t">Juros sobre Capital Próprio: forma de distribuir lucro, como o dividendo, mas com IR de 15%.</td></tr>
+          <tr><td class="t"><b>P/VP</b></td><td class="t">Preço sobre Valor Patrimonial: abaixo de 1, a cota está mais barata que o patrimônio do fundo.</td></tr>
+          <tr><td class="t"><b>PL</b></td><td class="t">Patrimônio Líquido de um fundo.</td></tr>
+          <tr><td class="t"><b>Percentil (P5, P10, P50, P90...)</b></td><td class="t">Ordenando todos os cenários, P10 é o valor que só 10% ficam abaixo; P50 é a mediana (o cenário do meio); P90, só 10% ficam acima.</td></tr>
+          <tr><td class="t"><b>Volatilidade</b></td><td class="t">Quanto o investimento oscila ao longo do ano (desvio-padrão anualizado). Maior volatilidade = mais sobe e desce.</td></tr>
+          <tr><td class="t"><b>Queda máxima (drawdown)</b></td><td class="t">A maior perda do topo ao fundo antes de recuperar.</td></tr>
+          <tr><td class="t"><b>Sharpe</b></td><td class="t">Índice de Sharpe: quanto a carteira rende acima do CDI para cada unidade de volatilidade. Maior é melhor.</td></tr>
+          <tr><td class="t"><b>Sortino</b></td><td class="t">Como o Sharpe, mas só considera as oscilações para baixo.</td></tr>
+          <tr><td class="t"><b>VaR / CVaR</b></td><td class="t">Value at Risk (valor em risco): a perda mensal que só foi superada em 5% dos meses. CVaR (VaR condicional): a perda média nesses 5% piores meses.</td></tr>
+          <tr><td class="t"><b>Beta</b></td><td class="t">Sensibilidade ao Ibovespa: beta 1 sobe e cai como a bolsa; 0,5, metade disso.</td></tr>
+          <tr><td class="t"><b>Monte Carlo</b></td><td class="t">Simular milhares (ou milhões) de futuros possíveis sorteando retornos, para ver a distribuição dos resultados.</td></tr>
+          <tr><td class="t"><b>Bootstrap</b></td><td class="t">Sorteio com reposição de meses reais do passado.</td></tr>
+          <tr><td class="t"><b>t-Student</b></td><td class="t">Distribuição parecida com a normal, mas com mais eventos extremos (caudas gordas).</td></tr>
+          <tr><td class="t"><b>Fronteira eficiente</b></td><td class="t">As combinações de ativos com o maior retorno possível para cada nível de risco.</td></tr>
+          <tr><td class="t"><b>Paridade de risco</b></td><td class="t">Pesos escolhidos para que cada ativo contribua igualmente para a oscilação total.</td></tr>
+          <tr><td class="t"><b>James-Stein / Ledoit-Wolf</b></td><td class="t">Técnicas que "encolhem" médias e correlações estimadas para reduzir o erro de estimação com pouco histórico.</td></tr>
+          <tr><td class="t"><b>Reamostragem (Michaud)</b></td><td class="t">Repetir a otimização em muitas versões sorteadas do histórico e tirar a média dos pesos.</td></tr>
+          <tr><td class="t"><b>Fora da amostra (walk-forward)</b></td><td class="t">Testar a carteira num período que não foi usado para escolhê-la.</td></tr>
+        </tbody></table></div>
+      </section>
+      <section class="panel">
+        <div class="ph"><h2>Metodologia</h2></div>
+        <div class="pb method">
+          <div>
+            <h3>Simulação de Monte Carlo</h3>
+            <ol>
+              <li><b>Retornos mensais reais</b> de cada ativo, com proventos reinvestidos. Ativos em dólar são convertidos pelo câmbio do mesmo mês, então a variação do dólar entra no risco.</li>
+              <li><b>Cinco modelos.</b> Bootstrap: sorteia meses do passado (o mesmo mês para todos os ativos). Blocos: sorteia trechos seguidos do tamanho escolhido, preservando crises e tendências. Blocos aleatórios (bootstrap estacionário de Politis-Romano): trechos seguidos com tamanho sorteado, de média igual ao bloco escolhido. Normal: sorteia da distribuição normal com a média e a covariância históricas. t-Student: igual à normal, com caudas gordas (5 graus de liberdade), gerando mais meses extremos.</li>
+              <li><b>Mesmos sorteios para todas as carteiras</b> (números aleatórios comuns), para a diferença entre elas não ser sorte. Até 100 mil cenários, calculados em segundo plano.</li>
+              <li><b>Só dados reais:</b> nenhum mês é estimado, completado por modelo ou trocado por índice. Um ativo entra no mês em que começa a ter cotação e sai quando ela acaba; um mês em que uma carteira não tem nenhum ativo com cotação fica fora da amostra. Com pouco histórico a análise continua com o que existe, e o app avisa quantos meses foram usados.</li>
+              <li><b>Otimizador:</b> médias encolhidas (James-Stein), covariância Ledoit-Wolf, reamostragem de Michaud em todos os núcleos do processador, limites de peso, de número de ativos, de retorno ao ano (acima de, igual a, entre) e de queda máxima histórica, e teste fora da amostra. Universos acima de 300 ativos passam por uma pré-seleção (melhor retorno por risco e menor risco).</li>
+              <li><b>Plano:</b> aporte no fim do mês (corrigido pelo IPCA e com aumento real, se escolhido), retiradas a partir do ano escolhido, custo extra mensal e rebalanceamento na frequência escolhida. Sem rebalanceamento, os pesos derivam e os aportes seguem os pesos-alvo.</li>
+              <li><b>Leitura:</b> percentis do patrimônio, chance de perda, de bater o CDI, de atingir a meta e de esgotar o dinheiro. Retorno anual e queda máxima são da carteira, sem o efeito dos aportes.</li>
+            </ol>
+          </div>
+          <div>
+            <h3>Fontes de dados</h3>
+            <ul>
+              <li><b>TradingView:</b> lista de ativos (todas as ações, BDRs, FIIs, Fiagros, FI-Infras e ETFs da B3 com negociação; ~4.400 ações dos EUA (até as pequenas, de ~US$ 150 milhões); ~2.000 ETFs americanos sem alavancagem; ~600 criptoativos pelo índice agregado do TradingView, sem stablecoins nem tokens "embrulhados"; índices da B3, dos EUA e de 29 outras bolsas convertidos para dólar; commodities e moedas) e histórico mensal com ajuste de dividendos. É o mesmo protocolo de dados usado pelos projetos open source tvdatafeed e TradingView-API.</li>
+              <li><b>CVM (dados abertos):</b> cota diária dos fundos de investimento. Entram fundos abertos e não exclusivos, para público geral ou qualificado, fora de previdência, com 20+ cotistas, patrimônio de R$ 5 milhões ou mais e entre os maiores de cada classe (cerca de 2.400 fundos), com cotas desde 2000. A cota já é líquida das taxas do fundo.</li>
+              <li><b>Tesouro Transparente:</b> preço oficial (PU de recompra, marcado a mercado) de todos os títulos do Tesouro Direto sem cupom ainda à venda: Selic, IPCA+, Prefixado, Renda+ e Educa+. Os títulos com juros semestrais ficam de fora porque o arquivo oficial não traz o valor dos cupons, e sem ele o retorno ficaria errado.</li>
+              <li><b>CVM, informe mensal de FIIs:</b> mandato (papel, tijolo, híbrido), segmento, valor patrimonial (P/VP) e cotistas.</li>
+              <li><b>Yahoo Finance + Fundamentus:</b> completam o começo do histórico de 40 ativos em que o TradingView começa tarde, só quando as duas fontes batem no período em comum.</li>
+              <li><b>Banco Central:</b> CDI (SGS 4391) e IPCA (SGS 433).</li>
+              <li><b>Versão Python</b> (pasta python/): milhões de cenários, 7 modelos (inclui GARCH e mudança de regime), otimização por meta com restrição de queda, mínimo CVaR e relatório completo.</li>
+              <li><b>Renda fixa por modelo:</b> CDI × %, IPCA + taxa e prefixado são calculados com o CDI e o IPCA históricos. Não têm marcação a mercado.</li>
+            </ul>
+            <h3 style="margin-top:14px">Limitações</h3>
+            <ul>
+              <li>O passado não garante o futuro, e a simulação só conhece o que já aconteceu.</li>
+              <li>JCP e dividendos entram pelo valor bruto. IR, come-cotas e custos de corretagem são tratados de forma simplificada.</li>
+              <li>Ativos com histórico curto não encurtam a janela: entram no mês em que começam. Quanto mais curto o histórico, mais a simulação depende de poucos anos daquele ativo.</li>
+              <li>Índices de bolsas e futuros de commodities são de preço (sem dividendos nem custo de rolagem); para investir de fato, compare com o ETF correspondente.</li>
+              <li>Material educativo. Não é recomendação de investimento.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+    </div>
+  </section>
+</main>
+
+<p class="foot gut" id="foot"></p>
+
+<!-- ======================= SELETOR DE ATIVOS ======================= -->
+<div class="modal-bg" id="sheet" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+    <div class="ph"><h2 id="sheet-title">Adicionar ativos</h2><button class="link" id="sheet-ok" type="button">Concluir</button></div>
+    <div class="mtools">
+      <div class="search">
+        <svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+        <input id="q" type="search" placeholder="Ticker, nome, setor ou gestora" autocomplete="off">
+      </div>
+      <div class="chips" id="chips-tipo"></div>
+      <div class="sort-row">
+        <label class="lbl" for="sel-ordem">Ordenar por</label>
+        <select id="sel-ordem">
+          <option value="tam">Tamanho / liquidez</option>
+          <option value="ret">Maior retorno</option>
+          <option value="vol">Menor volatilidade</option>
+          <option value="sharpe">Melhor Sharpe</option>
+          <option value="hist">Histórico mais longo</option>
+          <option value="az">Código (A–Z)</option>
+        </select>
+        <span class="meta" id="list-count"></span>
+      </div>
+      <div class="rf-box" id="rf-box" hidden>
+        <div class="rf-row"><span>CDI ×</span><div class="inp sm"><input id="rf-cdi" inputmode="decimal" value="100"><span>%</span></div><button class="btn" type="button" data-rf="CDI">Adicionar</button></div>
+        <div class="rf-row"><span>IPCA +</span><div class="inp sm"><input id="rf-ipca" inputmode="decimal" value="6"><span>% a.a.</span></div><button class="btn" type="button" data-rf="IPCA">Adicionar</button></div>
+        <div class="rf-row"><span>Prefixado</span><div class="inp sm"><input id="rf-pre" inputmode="decimal" value="12"><span>% a.a.</span></div><button class="btn" type="button" data-rf="PRE">Adicionar</button></div>
+        <p class="help">Renda fixa calculada com o CDI e o IPCA de cada mês sorteado (sem marcação a mercado e sem risco de crédito).</p>
+      </div>
+    </div>
+    <div class="mlist" id="mlist"><table id="list"></table><button class="btn more" id="btn-more" type="button" hidden>Mostrar mais</button></div>
+  </div>
+</div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+<script>
+  if ('serviceWorker' in navigator && location.protocol === 'https:' && location.hostname !== 'appassets.androidplatform.net') {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+</script>
+</body>
+</html>

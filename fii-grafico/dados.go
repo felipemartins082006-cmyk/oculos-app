@@ -609,7 +609,11 @@ func numeroBR(s string) (float64, error) {
 	return strconv.ParseFloat(strings.ReplaceAll(strings.ReplaceAll(s, ".", ""), ",", "."), 64)
 }
 
-func proventos(ticker string) ([]Provento, string, error) {
+// proventos: rendimentos de um FII.
+func proventos(ticker string) ([]Provento, string, error) { return proventosDe(ticker, "") }
+
+// proventosDe: histórico de proventos no Investidor10 (classe "" = FII, "a" = ação).
+func proventosDe(ticker, classe string) ([]Provento, string, error) {
 	provCacheMu.Lock()
 	c, ok := provCache[ticker]
 	provCacheMu.Unlock()
@@ -627,7 +631,11 @@ func proventos(ticker string) ([]Provento, string, error) {
 			}
 		}
 	}
-	corpo, status, err := baixar("https://investidor10.com.br/fiis/" + strings.ToLower(ticker) + "/")
+	caminho := "fiis"
+	if classe == "a" {
+		caminho = "acoes"
+	}
+	corpo, status, err := baixar("https://investidor10.com.br/" + caminho + "/" + strings.ToLower(ticker) + "/")
 	if err != nil {
 		return nil, "", err
 	}
@@ -681,8 +689,9 @@ func proventos(ticker string) ([]Provento, string, error) {
 // ---------------------------------------------------------------------------
 
 type CotB3 struct {
-	Fech float64 `json:"f"`
-	Nome string  `json:"n"`
+	Fech   float64 `json:"f"`
+	Nome   string  `json:"n"`
+	Classe string  `json:"k,omitempty"` // "" = FII, "a" = ação (ON, PN ou unit)
 }
 
 var (
@@ -693,6 +702,11 @@ var (
 	b3Baixando = map[string]*sync.WaitGroup{}
 )
 
+// dirB3: pasta do cache diário da B3 (v2 = FIIs e ações; a primeira versão só tinha FIIs)
+const dirB3 = "b3v2"
+
+var reAcao = regexp.MustCompile(`^[A-Z]{4}(3|4|5|6|7|8|11)$`)
+
 func iniciarCache() {
 	base, err := os.UserCacheDir()
 	if err != nil || base == "" {
@@ -702,7 +716,7 @@ func iniciarCache() {
 	if p := os.Getenv("FIIGRAFICO_CACHE"); p != "" {
 		pastaCache = p
 	}
-	os.MkdirAll(filepath.Join(pastaCache, "b3"), 0o755)
+	os.MkdirAll(filepath.Join(pastaCache, dirB3), 0o755)
 	os.MkdirAll(filepath.Join(pastaCache, "proventos"), 0o755)
 }
 
@@ -722,7 +736,7 @@ func b3DiaEmCache(dia time.Time) (map[string]CotB3, bool) {
 }
 
 func lerB3Disco(k string) (map[string]CotB3, bool) {
-	raw, err := os.ReadFile(filepath.Join(pastaCache, "b3", k+".json"))
+	raw, err := os.ReadFile(filepath.Join(pastaCache, dirB3, k+".json"))
 	if err != nil {
 		return nil, false
 	}
@@ -778,7 +792,7 @@ func b3Dia(dia time.Time) (map[string]CotB3, error) {
 	// um 404 de hoje ou de dias muito recentes pode ser só o arquivo que ainda não saiu
 	if dados != nil || dia.Before(hojeUTC.AddDate(0, 0, -4)) {
 		raw, _ := json.Marshal(dados)
-		os.WriteFile(filepath.Join(pastaCache, "b3", k+".json"), raw, 0o644)
+		os.WriteFile(filepath.Join(pastaCache, dirB3, k+".json"), raw, 0o644)
 		b3Mu.Lock()
 		b3Mem[k], b3MemOK[k] = dados, true
 		b3Mu.Unlock()
@@ -803,11 +817,22 @@ func lerCotahist(zipado []byte) (map[string]CotB3, error) {
 	dados := map[string]CotB3{}
 	for _, linha := range strings.Split(string(raw), "\n") {
 		linha = strings.TrimRight(linha, "\r")
-		// registro 01, CODBDI 12 = fundos imobiliários
-		if len(linha) < 217 || !strings.HasPrefix(linha, "01") || linha[10:12] != "12" {
+		// registro 01; CODBDI 12 = fundos imobiliários, 02 = ações do lote padrão (ON, PN, units)
+		if len(linha) < 217 || !strings.HasPrefix(linha, "01") {
+			continue
+		}
+		classe := ""
+		switch linha[10:12] {
+		case "12":
+		case "02":
+			classe = "a"
+		default:
 			continue
 		}
 		tk := strings.TrimSpace(linha[12:24])
+		if classe == "a" && !reAcao.MatchString(tk) {
+			continue
+		}
 		fech, err1 := strconv.ParseInt(strings.TrimSpace(linha[108:121]), 10, 64)
 		fator, err2 := strconv.ParseInt(strings.TrimSpace(linha[210:217]), 10, 64)
 		if err1 != nil {
@@ -817,7 +842,7 @@ func lerCotahist(zipado []byte) (map[string]CotB3, error) {
 			fator = 1
 		}
 		nome := latin1(linha[27:39])
-		dados[tk] = CotB3{Fech: float64(fech) / 100 / float64(fator), Nome: strings.TrimSpace(nome)}
+		dados[tk] = CotB3{Fech: float64(fech) / 100 / float64(fator), Nome: strings.TrimSpace(nome), Classe: classe}
 	}
 	return dados, nil
 }
@@ -919,18 +944,39 @@ func iniciarPrefetch() {
 type FII struct {
 	Ticker string `json:"ticker"`
 	Nome   string `json:"nome"`
+	Classe string `json:"classe,omitempty"` // "" = FII, "a" = ação
 }
 
 var (
-	listaFIIs   []FII
-	listaFIIsMu sync.Mutex
+	listaAtivos   []FII
+	listaAtivosMu sync.Mutex
 )
 
-func obterListaFIIs() ([]FII, error) {
-	listaFIIsMu.Lock()
-	defer listaFIIsMu.Unlock()
-	if len(listaFIIs) > 0 {
-		return listaFIIs, nil
+// obterListaFIIs: só os fundos imobiliários.
+func obterListaFIIs() ([]FII, error) { return obterLista("") }
+
+// obterListaAcoes: ações do lote padrão (ON, PN e units).
+func obterListaAcoes() ([]FII, error) { return obterLista("a") }
+
+func obterLista(classe string) ([]FII, error) {
+	todos, err := obterListaTodos()
+	if err != nil {
+		return nil, err
+	}
+	var out []FII
+	for _, f := range todos {
+		if f.Classe == classe {
+			out = append(out, f)
+		}
+	}
+	return out, nil
+}
+
+func obterListaTodos() ([]FII, error) {
+	listaAtivosMu.Lock()
+	defer listaAtivosMu.Unlock()
+	if len(listaAtivos) > 0 {
+		return listaAtivos, nil
 	}
 	hoje := time.Now().In(fusoB3)
 	dia := time.Date(hoje.Year(), hoje.Month(), hoje.Day(), 0, 0, 0, 0, time.UTC)
@@ -949,18 +995,18 @@ func obterListaFIIs() ([]FII, error) {
 		achados++
 		for tk, c := range dados {
 			if _, ok := vistos[tk]; !ok {
-				vistos[tk] = FII{Ticker: tk, Nome: c.Nome}
+				vistos[tk] = FII{Ticker: tk, Nome: c.Nome, Classe: c.Classe}
 			}
 		}
 	}
 	if len(vistos) == 0 {
-		return nil, errors.New("não foi possível baixar a lista de FIIs da B3")
+		return nil, errors.New("não foi possível baixar a lista de ativos da B3")
 	}
 	lista := make([]FII, 0, len(vistos))
 	for _, f := range vistos {
 		lista = append(lista, f)
 	}
 	sort.Slice(lista, func(i, j int) bool { return lista[i].Ticker < lista[j].Ticker })
-	listaFIIs = lista
+	listaAtivos = lista
 	return lista, nil
 }
