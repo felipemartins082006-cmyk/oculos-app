@@ -312,6 +312,44 @@
       : "sem rendimento";
     $("r-dy").textContent = p.dy != null ? f2.format(p.dy) + "%" : "–";
     $("r-dy-s").textContent = p.dy != null ? `≈ ${f1.format(p.dy * 12)}% ao ano` : "";
+    atualizarVariacao();
+  }
+
+  // variação do preço, do dividendo e do P/D nos últimos N meses (sobre os pontos do intervalo atual)
+  // (1 + ΔP/D) = (1 + Δpreço) ÷ (1 + Δdividendo)
+  const CENARIOS = [null,
+    ["Caiu, renda subiu", "Preço caiu e o dividendo ficou estável ou subiu: historicamente o melhor cenário nos FIIs."],
+    ["Caiu, renda caiu menos", "Preço e dividendo caíram, o preço mais: P/D baixou, mas a renda está piorando."],
+    ["Subiu, renda subiu mais", "Preço subiu, mas o dividendo subiu mais: P/D baixou por melhora da renda."],
+    ["Renda caiu mais que o preço", "Preço caiu, mas o dividendo caiu mais: P/D subiu."],
+    ["Subiu, renda caiu", "Preço subiu e o dividendo caiu: P/D subiu pelos dois lados."],
+    ["Subiu mais que a renda", "Preço subiu mais que o dividendo: historicamente o pior cenário nos FIIs."]];
+  function cenarioDe(dP, dD, dPD) {
+    const ok = dD >= -0.01;
+    if (dP < 0) return ok ? 1 : dPD < 0 ? 2 : 4;
+    if (!ok) return 5;
+    return dPD <= 0 ? 3 : 6;
+  }
+  const seta = (v, subirBom) => {
+    const cls = v > 0.0005 ? (subirBom ? "desce" : "sobe") : v < -0.0005 ? (subirBom ? "sobe" : "desce") : "";
+    return `<span class="${cls}">${v > 0.0005 ? "▲" : v < -0.0005 ? "▼" : ""} ${f1.format(Math.abs(v) * 100)}%</span>`;
+  };
+  function atualizarVariacao() {
+    const pts = estado.pontos, fim = ultimoComPD();
+    const n = +$("v-janela").value;
+    if (!fim || fim.pdC == null) { $("v-pd").textContent = "–"; $("v-partes").textContent = ""; return; }
+    const alvo = fim.t - Math.round(n * 30.4375 * 86400);
+    let ini = null;
+    for (const p of pts) { if (p.t > alvo) break; if (p.pdC != null) ini = p; }
+    if (!ini || fim.t - ini.t < n * 30.4375 * 86400 * 0.9 || ini.pdC < 3 || fim.pdC < 3) {
+      $("v-pd").textContent = "–";
+      $("v-partes").textContent = "histórico curto neste intervalo (use Dia, Semana ou Mês)";
+      return;
+    }
+    const dP = fim.c / ini.c - 1, dPD = fim.pdC / ini.pdC - 1, dD = (1 + dP) / (1 + dPD) - 1;
+    const c = cenarioDe(dP, dD, dPD);
+    $("v-pd").innerHTML = `P/D ${seta(dPD)}`;
+    $("v-partes").innerHTML = `preço ${seta(dP)} · dividendo ${seta(dD, true)}<span class="cen c${c}" title="${CENARIOS[c][1]}">${CENARIOS[c][0]}</span>`;
   }
 
   function atualizarEstatJanela(de, ate) {
@@ -515,6 +553,7 @@
   $("referencia").addEventListener("change", () => { estado.referencia = $("referencia").value; if (estado.serie) desenhar(true); });
   $("amortizacao").addEventListener("change", () => { estado.amortizacao = $("amortizacao").checked; if (estado.serie) desenhar(true); });
   $("log").addEventListener("change", () => { estado.log = $("log").checked; aplicarLog(); });
+  $("v-janela").addEventListener("change", () => { if (estado.serie) atualizarVariacao(); });
   $("aplicar").addEventListener("click", () => {
     const de = lerCampo("de", false), ate = lerCampo("ate", true);
     if (de == null || ate == null) { mensagem("Preencha as duas datas.", true); return; }

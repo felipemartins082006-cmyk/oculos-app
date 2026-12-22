@@ -280,3 +280,22 @@ table.ranking { border-collapse: collapse; width: 100%; font-size: 14px; font-va
   .bt-form { position: static; }
   .area-bt { height: 300px; }
 }
+
+/* variações (Δ) e cenários */
+.sobe { color: var(--caro); }
+.desce { color: var(--barato); }
+.ranking td.var { font-size: 13px; }
+.ranking td.var.forte { font-weight: 700; }
+.ranking th.var { background: #fafbfc; }
+.cen { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; white-space: nowrap; cursor: help; }
+.cen.c1 { background: #e3f5ea; color: #13703a; }
+.cen.c2 { background: #fff4d6; color: #8a5a00; }
+.cen.c3 { background: #e8f1fd; color: #1d4f91; }
+.cen.c4 { background: #fdeee0; color: #9a4a00; }
+.cen.c5 { background: #fde6e6; color: #a32020; }
+.cen.c6 { background: #fbd9d9; color: #8a1010; }
+.variacoes { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; font-size: 13px; color: var(--texto-2); margin-top: 8px; }
+.variacoes b { color: var(--texto); }
+.variacoes-barra { padding: 6px 16px 8px; margin: 0; border-bottom: 1px solid var(--borda); }
+.variacoes select { font: inherit; padding: 2px 4px; }
+.ranking th.nota, .ranking td.nota { text-align: center; font-weight: 700; color: var(--acento-escuro); cursor: help; }

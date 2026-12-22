@@ -449,12 +449,31 @@ PD.grafico = (() => {
       else if (avisoJanela) avisos.unshift(avisoJanela);
       if (!s.proventos.length) avisos.unshift(s.classe === "a" ? "Esta ação não tem proventos registrados." : "Este fundo não tem rendimentos registrados.");
       mensagem(avisos.join(" "));
+      atualizarVariacoes();
     } catch (e) {
       if (meu !== pedidoAtual) return;
       mensagem(e.message || String(e), true);
     } finally {
       if (meu === pedidoAtual) $("carregando").hidden = true;
     }
+  }
+
+  // faixa abaixo do resumo: variação do preço, do dividendo e do P/D na janela escolhida (mensal.json)
+  function atualizarVariacoes() {
+    const t = estado.ticker;
+    if (!t) return;
+    PD.carregarMensal().then((mapa) => {
+      if (t !== estado.ticker) return;
+      const m = mapa.get(t);
+      const v = m ? PD.variacoes(m, PD.janela) : null;
+      $("variacoes").hidden = !v;
+      if (!v) return;
+      const acao = m.k === "a";
+      $("v-conteudo").innerHTML = v.dP == null
+        ? "Histórico curto demais para este período."
+        : `Preço <b>${PD.setaPct(v.dP, 1)}</b> · ${acao ? "Provento médio" : "Dividendo"} <b>${PD.setaPct(v.dD, 1, true)}</b> ·
+           P/D <b>${PD.setaPct(v.dPD, 1)}</b> ${v.cen ? "· " + PD.seloCenario(v.cen) : ""}`;
+    }).catch(() => { $("variacoes").hidden = true; });
   }
 
   function ajustarControlesClasse() {
@@ -553,6 +572,9 @@ PD.grafico = (() => {
     $("r-comparar").addEventListener("click", () => PD.comparar.adicionar([estado.ticker], true));
     $("r-backtest").addEventListener("click", () => PD.backtest.comAtivo(estado.ticker));
     $("csv").addEventListener("click", baixarCSV);
+    $("v-janela").innerHTML = PD.opcoesJanela(PD.janela);
+    $("v-janela").addEventListener("change", () => PD.definirJanela(+$("v-janela").value));
+    PD.aoMudarJanela((n) => { $("v-janela").value = String(n); atualizarVariacoes(); });
     $("mais-opcoes").addEventListener("click", () => {
       const aberto = $("opcoes-grafico").classList.toggle("aberto");
       $("mais-opcoes").setAttribute("aria-expanded", aberto);

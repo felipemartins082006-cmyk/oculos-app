@@ -85,6 +85,13 @@ button, input, select { font: inherit; color: inherit; }
 .stat .k { font-size: 12px; color: var(--texto-2); }
 .stat .v { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .stat .s { font-size: 12px; color: var(--texto-2); font-variant-numeric: tabular-nums; }
+.stat.var select { font: inherit; font-size: 12px; padding: 0 2px; }
+.stat .sobe { color: #c93a3c; }
+.stat .desce { color: #00875f; }
+.cen { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; margin-left: 4px; }
+.cen.c1 { background: #e3f5ea; color: #13703a; } .cen.c2 { background: #fff4d6; color: #8a5a00; }
+.cen.c3 { background: #e8f1fd; color: #1d4f91; } .cen.c4 { background: #fdeee0; color: #9a4a00; }
+.cen.c5 { background: #fde6e6; color: #a32020; } .cen.c6 { background: #fbd9d9; color: #8a1010; }
 .stat.hero .v { font-size: 26px; color: var(--acento); }
 
 /* ---------- área do gráfico ---------- */

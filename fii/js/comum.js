@@ -184,6 +184,54 @@ window.PD = (() => {
     return { ...m, pd, dy, ret };
   }
 
+  // ------------------------------------------------------------------ variações em uma janela de meses
+  // Δ P/D = Δ preço − Δ dividendo (em proporção): (1 + ΔP/D) = (1 + Δpreço) ÷ (1 + Δdividendo).
+  // O dividendo é o mesmo usado no P/D (FII: rendimento do mês; ação: média de 12 meses), então as três
+  // variações fecham entre si.
+  const JANELAS = [[1, "1 mês"], [3, "3 meses"], [6, "6 meses"], [12, "12 meses"], [24, "2 anos"], [36, "3 anos"], [60, "5 anos"], [120, "10 anos"]];
+  const nomeJanela = (n) => (JANELAS.find((j) => j[0] === n) || [n, n + " meses"])[1];
+  const curtoJanela = (n) => (n % 12 === 0 && n >= 24 ? n / 12 + "a" : n + "m");
+
+  // cenários em ordem do melhor para o pior (retorno dos 12 meses seguintes nos FIIs, 2010 a 2026)
+  const CENARIOS = [
+    null,
+    { id: 1, nome: "Caiu, renda subiu", cls: "c1", txt: "Preço caiu e o dividendo ficou estável ou subiu: ficou barato sem perder renda. Nos FIIs, foi o cenário com o melhor retorno nos 12 meses seguintes (mediana +10,8%, positivo em 82% dos casos)." },
+    { id: 2, nome: "Caiu, renda caiu menos", cls: "c2", txt: "Preço e dividendo caíram, o preço mais: o P/D baixou, mas a renda está piorando (risco de armadilha). Nos FIIs: mediana +9,8% nos 12 meses seguintes, positivo em 68%." },
+    { id: 3, nome: "Subiu, renda subiu mais", cls: "c3", txt: "Preço subiu, mas o dividendo subiu mais: o P/D baixou por melhora da renda. Nos FIIs: mediana +6,1%, positivo em 69%." },
+    { id: 4, nome: "Renda caiu mais que o preço", cls: "c4", txt: "Preço caiu, mas o dividendo caiu mais: o P/D subiu mesmo com o preço em queda. Nos FIIs: mediana +6,1%, positivo em 63%." },
+    { id: 5, nome: "Subiu, renda caiu", cls: "c5", txt: "Preço subiu enquanto o dividendo caiu: o P/D subiu pelos dois lados. Nos FIIs: mediana +2,9%, positivo em 59%." },
+    { id: 6, nome: "Subiu mais que a renda", cls: "c6", txt: "Preço subiu mais que o dividendo: ficou caro mais rápido do que a renda melhorou. Nos FIIs foi o pior cenário: mediana −2,1%, positivo em só 43%." },
+  ];
+  function cenario(dP, dD, dPD) {
+    if (dP == null || dD == null || dPD == null) return null;
+    const rendaOk = dD >= -0.01; // variação de até −1% conta como renda estável
+    if (dP < 0) return rendaOk ? CENARIOS[1] : dPD < 0 ? CENARIOS[2] : CENARIOS[4];
+    if (!rendaOk) return CENARIOS[5];
+    return dPD <= 0 ? CENARIOS[3] : CENARIOS[6];
+  }
+  const seloCenario = (c) => (c ? `<span class="cen ${c.cls}" title="${esc(c.txt)}">${esc(c.nome)}</span>` : "–");
+
+  // variações entre o mês i−n e o mês i (padrão: o último mês) de uma série mensal preparada
+  function variacoes(m, n, i = m.c.length - 1) {
+    const j = i - n;
+    if (j < 0 || !(m.c[i] > 0) || !(m.c[j] > 0)) return { dP: null, dD: null, dPD: null, cen: null };
+    const dP = m.c[i] / m.c[j] - 1;
+    let dPD = null, dD = null;
+    // P/D abaixo de 3 (preço pago com menos de 3 meses de provento) é provento extraordinário, não renda
+    if (m.pd[i] >= 3 && m.pd[j] >= 3) {
+      dPD = m.pd[i] / m.pd[j] - 1;
+      dD = (1 + dP) / (1 + dPD) - 1;
+      if (dPD > 20 || dD > 20) dPD = dD = null; // variação acima de 2.000%: dado fora da curva
+    }
+    return { dP, dD, dPD, cen: cenario(dP, dD, dPD) };
+  }
+  // cor: verde quando a variação é boa para quem compra (preço/P/D caindo; dividendo subindo, com subirBom)
+  const setaPct = (v, casas = 0, subirBom = false) => (v == null || !isFinite(v) ? "–"
+    : `<span class="${v > 0.0005 ? (subirBom ? "desce" : "sobe") : v < -0.0005 ? (subirBom ? "sobe" : "desce") : ""}">${v > 0.0005 ? "▲" : v < -0.0005 ? "▼" : ""} ${pct(Math.abs(v) * 100, casas)}</span>`);
+
+  let janela = guardar.ler("pd-janela", 12);
+  const ouvintesJanela = [];
+
   // ------------------------------------------------------------------ gráficos
   function marcaDeTempo(t, tipo) {
     const d = utc(t);
@@ -225,6 +273,11 @@ window.PD = (() => {
     baixarJSON, carregarLista, buscarAtivos, ligarBusca, semAcento,
     get ativos() { return ativos; }, porTicker, get listaPronta() { return listaPronta; }, aoCarregarLista,
     carregarMensal, mensalPorT,
+    JANELAS, nomeJanela, curtoJanela, CENARIOS, cenario, seloCenario, variacoes, setaPct,
+    get janela() { return janela; },
+    definirJanela(n) { janela = n; guardar.gravar("pd-janela", n); ouvintesJanela.forEach((f) => f(n)); },
+    aoMudarJanela(f) { ouvintesJanela.push(f); },
+    opcoesJanela: (sel) => JANELAS.map(([n, t]) => `<option value="${n}" ${n === sel ? "selected" : ""}>${t}</option>`).join(""),
     marcaDeTempo, opcoesBase, formato, mensagem,
     selecionados: new Set(guardar.ler("pd-selecionados", [])),
     gravarSelecionados() { guardar.gravar("pd-selecionados", [...this.selecionados]); },

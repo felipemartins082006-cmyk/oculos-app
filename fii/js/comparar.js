@@ -10,6 +10,7 @@ PD.comparar = (() => {
 
   const MEDIDAS = {
     pd: { nome: "P/D", fmt: (v) => f1.format(v), casas: 1, sufixo: "" },
+    pdv: { nome: "Variação do P/D", fmt: (v) => (v > 0 ? "+" : "") + f1.format(v) + "%", casas: 1, sufixo: "%" },
     preco: { nome: "Cotação (base 100)", fmt: (v) => f1.format(v), casas: 1, sufixo: "" },
     dy: { nome: "DY 12m", fmt: (v) => f2.format(v) + "%", casas: 2, sufixo: "%" },
   };
@@ -47,7 +48,12 @@ PD.comparar = (() => {
       let v;
       if (medida === "pd") v = m.pd[i];
       else if (medida === "dy") v = m.dy[i];
-      else {
+      else if (medida === "pdv") {
+        // P/D em % a partir do início do período: mostra quem barateou ou encareceu mais
+        if (mes < inicio || m.pd[i] == null) continue;
+        if (base == null) base = m.pd[i];
+        v = 100 * (m.pd[i] / base - 1);
+      } else {
         if (mes < inicio || !(m.c[i] > 0)) continue;
         if (base == null) base = m.c[i];
         v = (100 * m.c[i]) / base;
@@ -105,15 +111,24 @@ PD.comparar = (() => {
       let acum = 1;
       for (let i = 0; i < dados.ret.length; i++) if (dados.m0 + i > Math.max(inicio, dados.m0) && dados.ret[i] != null) acum *= 1 + dados.ret[i];
       const a = PD.porTicker.get(tk);
+      // variações do início ao fim do período (primeiro mês com P/D) e cenário
+      const ult = dados.c.length - 1;
+      let j = Math.max(0, inicio - dados.m0);
+      while (j < ult && dados.pd[j] == null) j++;
+      const vv = PD.variacoes(dados, ult - j);
       const classeVs = medida === "dy" ? (vs > 0.05 ? "barato" : vs < -0.05 ? "caro" : "") : medida === "pd" ? (vs < -0.05 ? "barato" : vs > 0.05 ? "caro" : "") : "";
       return `<tr data-t="${esc(tk)}"><td class="esq"><span class="chip" style="border:0;padding:0"><i style="background:${cor}"></i>${esc(tk)}</span> ${PD.seloClasse(a?.k ?? dados.k ?? "")}</td>
         <td class="pd">${m.fmt(atual.v)} <span class="nm" style="display:inline">${mesAno(atual.t)}</span></td>
-        <td>${m.fmt(media)}</td><td><span class="${classeVs}">${vs > 0 ? "+" : ""}${f0.format(vs * 100)}%</span></td>
+        <td>${m.fmt(media)}</td><td>${medida === "pdv" || !isFinite(vs) ? "–" : `<span class="${classeVs}">${vs > 0 ? "+" : ""}${f0.format(vs * 100)}%</span>`}</td>
         <td>${m.fmt(mn)}</td><td>${m.fmt(mx)}</td>
+        <td class="var">${PD.setaPct(vv.dP, 1)}</td><td class="var">${PD.setaPct(vv.dD, 1, true)}</td>
+        <td class="var forte">${PD.setaPct(vv.dPD, 1)}</td><td class="esq">${PD.seloCenario(vv.cen)}</td>
         <td class="${acum >= 1 ? "positivo" : "negativo"}">${PD.pct((acum - 1) * 100, 1, true)}</td><td>${vis.length}</td></tr>`;
     }).join("");
     $("cp-tabela").innerHTML = (linhas ? `<div class="tabela-rolagem"><table class="ranking"><thead><tr>
       <th class="esq">Ativo</th><th>Último (${m.nome})</th><th>Média no período</th><th>vs. média</th><th>Mínimo</th><th>Máximo</th>
+      <th title="Variação do preço no período">Δ Preço</th><th title="Variação do dividendo usado no P/D no período">Δ Dividendo</th>
+      <th title="Variação do P/D no período">Δ P/D</th><th class="esq">Cenário</th>
       <th title="Variação do preço com os proventos reinvestidos">Retorno total</th><th>Meses</th>
       </tr></thead><tbody>${linhas}</tbody></table></div>` : "") +
       (faltam.length ? `<p class="msg erro">Sem dados de ${faltam.map(esc).join(", ")}.</p>` : "");

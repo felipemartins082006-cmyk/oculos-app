@@ -105,7 +105,17 @@ PD.backtest = (() => {
           if (todos) nota = 0;
           else if (cfg.criterio === "pd") nota = m.pd[i];
           else if (cfg.criterio === "dy") nota = m.dy[i] != null ? -m.dy[i] : null;
-          else nota = m.pd[i] != null && media ? m.pd[i] / media - 1 : null;
+          else if (cfg.criterio === "desconto") nota = m.pd[i] != null && media ? m.pd[i] / media - 1 : null;
+          else {
+            // critérios por variação na janela (sem olhar o futuro: termina no mês da decisão)
+            const v = PD.variacoes(m, cfg.janela, i);
+            const rendaOk = v.dD != null && v.dD >= -0.01;
+            if (cfg.criterio === "desconto-renda") nota = rendaOk && m.pd[i] != null && media ? m.pd[i] / media - 1 : null;
+            else if (cfg.criterio === "dpd") nota = v.dPD;
+            else if (cfg.criterio === "dpd-renda") nota = rendaOk ? v.dPD : null;
+            else if (cfg.criterio === "dp") nota = v.dP;
+            else if (cfg.criterio === "cen1") nota = v.cen && v.cen.id === 1 ? v.dPD : null;
+          }
           if (nota == null) continue;
           cand.push({ m, nota, pd: m.pd[i], media, dy: m.dy[i] });
         }
@@ -180,7 +190,7 @@ PD.backtest = (() => {
       regra: $("bt-regra").value, compraPct: n("bt-compra-pct"), vendaPct: n("bt-venda-pct"),
       compraPD: n("bt-compra-pd"), vendaPD: n("bt-venda-pd"),
       universo: $("bt-universo").value, criterio: $("bt-criterio").value, n: Math.max(1, n("bt-n")),
-      rebal: n("bt-rebal"), liq: n("bt-liq"), hist: n("bt-hist"),
+      rebal: n("bt-rebal"), janela: n("bt-janela") || 12, liq: n("bt-liq"), hist: n("bt-hist"),
       de: inputMes($("bt-de").value), ate: inputMes($("bt-ate").value),
       inicial: Math.max(0, n("bt-inicial")), mensal: Math.max(0, n("bt-mensal")), custo: Math.max(0, n("bt-custo")) / 100,
     };
@@ -226,7 +236,11 @@ PD.backtest = (() => {
       else if (cfg.universo === "sel") universo = universo.filter((m) => PD.selecionados.has(m.t));
       if (!universo.length) { erro(cfg.universo === "sel" ? "Nenhum ativo selecionado no ranking." : "Universo vazio."); return; }
       res = rodarCarteira(universo, cfg, false);
-      const nomeCrit = { desconto: "maior desconto vs. média", pd: "menor P/D", dy: "maior DY 12m" }[cfg.criterio];
+      const nj = PD.nomeJanela(cfg.janela);
+      const nomeCrit = { desconto: "maior desconto vs. média", pd: "menor P/D", dy: "maior DY 12m",
+        "desconto-renda": `maior desconto vs. média com renda estável/subindo em ${nj}`,
+        dpd: `maior queda do P/D em ${nj}`, "dpd-renda": `maior queda do P/D com renda estável/subindo em ${nj}`,
+        dp: `maior queda do preço em ${nj}`, cen1: `"caiu, renda subiu" em ${nj}` }[cfg.criterio];
       titulo = `Os ${cfg.n} com ${nomeCrit}, rebalanceando a cada ${cfg.rebal} ${cfg.rebal > 1 ? "meses" : "mês"}`;
       linhas.push({ nome: "Carteira P/D", cor: COR.estrategia, ...res, principal: true });
       const tudo = rodarCarteira(universo, { ...cfg, rebal: 1 }, true);
@@ -451,6 +465,11 @@ PD.backtest = (() => {
       $("bt-regra-media").hidden = $("bt-regra").value !== "media";
       $("bt-regra-fixo").hidden = $("bt-regra").value !== "fixo";
     });
+    $("bt-janela").innerHTML = PD.opcoesJanela(PD.janela);
+    const mostrarJanela = () => { $("bt-campo-janela").hidden = ["desconto", "pd", "dy"].includes($("bt-criterio").value); };
+    $("bt-criterio").addEventListener("change", mostrarJanela);
+    mostrarJanela();
+    PD.aoMudarJanela((n) => { $("bt-janela").value = String(n); });
     const hoje = new Date();
     const mesHoje = hoje.getFullYear() * 12 + hoje.getMonth();
     $("bt-de").value = mesInput(mesHoje - 120);

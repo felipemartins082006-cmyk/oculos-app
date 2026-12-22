@@ -106,6 +106,10 @@
       <button class="btn" id="r-backtest">Backtest</button>
     </div>
   </div>
+  <div id="variacoes" class="variacoes variacoes-barra" hidden>
+    <label>Variação em <select id="v-janela" aria-label="Período da variação"></select></label>
+    <span id="v-conteudo"></span>
+  </div>
 
   <div class="area">
     <div id="vazio" class="vazio">
@@ -159,6 +163,22 @@
         <option value="60">5 anos +</option>
       </select>
     </label>
+    <label class="campo" title="Período usado nas colunas de variação (Δ) e no cenário">Variação em
+      <select id="rk-janela"></select>
+    </label>
+    <label class="campo">Cenário
+      <select id="rk-cen">
+        <option value="">todos</option>
+        <option value="pdcai">P/D caindo (1 a 3)</option>
+        <option value="rendaok">renda estável ou subindo</option>
+        <option value="1">Caiu, renda subiu</option>
+        <option value="2">Caiu, renda caiu menos</option>
+        <option value="3">Subiu, renda subiu mais</option>
+        <option value="4">Renda caiu mais que o preço</option>
+        <option value="5">Subiu, renda caiu</option>
+        <option value="6">Subiu mais que a renda</option>
+      </select>
+    </label>
     <label class="campo">Só com P/D
       <select id="rk-compd">
         <option value="1" selected>sim</option>
@@ -172,6 +192,12 @@
     <div id="rk-ordem" class="chips"></div>
     <label class="check" title="Cada clique num título acrescenta um critério de desempate (ou use Shift + clique)">
       <input id="rk-multi" type="checkbox"> várias colunas</label>
+    <label class="campo" id="rk-modo-campo" hidden>Como usar os critérios
+      <select id="rk-modo">
+        <option value="combinar">combinar todos (média das posições)</option>
+        <option value="desempate">em ordem (o seguinte só desempata)</option>
+      </select>
+    </label>
   </div>
   <div id="rk-selecao" class="selecao" hidden>
     <span id="rk-sel-txt"></span>
@@ -183,6 +209,7 @@
     <table id="rk-tabela" class="ranking">
       <thead><tr>
         <th class="sel"><input type="checkbox" id="rk-todos" aria-label="Selecionar todos os visíveis"></th>
+        <th id="rk-th-nota" class="nota" hidden title="Média das posições nos critérios escolhidos: 100 = melhor em todos, 0 = pior em todos">Nota</th>
         <th data-c="t" class="esq">Ativo</th>
         <th data-c="p">Preço</th>
         <th data-c="dv" id="rk-th-dv">Dividendo do mês</th>
@@ -190,6 +217,10 @@
         <th data-c="md">P/D médio</th>
         <th data-c="vs" title="P/D atual comparado com a média histórica do próprio ativo">vs. média</th>
         <th data-c="pc" title="Em quantos % dos meses do histórico o P/D foi menor que o de hoje">Posição no histórico</th>
+        <th data-c="dp" class="var" id="rk-th-dp" title="Quanto o preço caiu ou subiu no período escolhido">Δ Preço</th>
+        <th data-c="dd" class="var" id="rk-th-dd" title="Quanto o dividendo usado no P/D caiu ou subiu no período escolhido">Δ Dividendo</th>
+        <th data-c="dpd" class="var" id="rk-th-dpd" title="Quanto o P/D caiu ou subiu no período escolhido. (1 + ΔP/D) = (1 + Δpreço) ÷ (1 + Δdividendo)">Δ P/D</th>
+        <th data-c="cen" class="esq" title="Por que o P/D mudou: combinação da variação do preço com a do dividendo. Ordenado do cenário historicamente melhor para o pior.">Cenário</th>
         <th data-c="dy">DY 12 meses</th>
         <th data-c="vol">Liquidez/dia</th>
       </tr></thead>
@@ -210,7 +241,7 @@
       <ul id="cp-sugestoes" class="sugestoes" role="listbox" hidden></ul>
     </div>
     <div class="seg" id="cp-medida">
-      <button data-v="pd" class="ativo">P/D</button><button data-v="preco" title="Cotação com base 100 no início do período">Cotação (base 100)</button><button data-v="dy" title="Proventos dos últimos 12 meses ÷ preço">DY 12m</button>
+      <button data-v="pd" class="ativo">P/D</button><button data-v="pdv" title="Quanto o P/D caiu ou subiu, em %, desde o início do período">P/D em %</button><button data-v="preco" title="Cotação com base 100 no início do período">Cotação (base 100)</button><button data-v="dy" title="Proventos dos últimos 12 meses ÷ preço">DY 12m</button>
     </div>
     <div class="seg pequeno" id="cp-periodo">
       <button data-a="1">1A</button><button data-a="3">3A</button><button data-a="5">5A</button><button data-a="10">10A</button><button data-a="0" class="ativo">Máx</button>
@@ -283,7 +314,15 @@
             <option value="desconto">maior desconto do P/D vs. a própria média</option>
             <option value="pd">menor P/D</option>
             <option value="dy">maior DY dos últimos 12 meses</option>
+            <option value="desconto-renda">maior desconto vs. média, só com renda estável ou subindo</option>
+            <option value="dpd">maior queda do P/D no período</option>
+            <option value="dpd-renda">maior queda do P/D, só com renda estável ou subindo</option>
+            <option value="dp">maior queda do preço no período</option>
+            <option value="cen1">cenário "caiu, renda subiu" (maior queda do P/D primeiro)</option>
           </select>
+        </label>
+        <label class="campo bloco" id="bt-campo-janela" hidden>Período da variação
+          <select id="bt-janela"></select>
         </label>
         <div class="dupla">
           <label class="campo bloco">Quantos ativos <input id="bt-n" type="number" value="10" min="1" max="100" step="1"></label>
@@ -413,6 +452,21 @@
     <li>Para ordenar por mais de uma coluna, marque "várias colunas" ou use Shift + clique.</li>
     <li>Na comparação, todos os ativos usam o fechamento do fim de cada mês.</li>
   </ul>
+  <h2>Variações e cenários</h2>
+  <p>As colunas <b>Δ Preço</b>, <b>Δ Dividendo</b> e <b>Δ P/D</b> mostram quanto cada um caiu (▼) ou subiu (▲) no período
+    escolhido em "Variação em" (de 1 mês a 10 anos; a escolha vale para o ranking, o gráfico e o backtest). As três fecham
+    entre si: <b>(1 + ΔP/D) = (1 + Δpreço) ÷ (1 + Δdividendo)</b>. O dividendo é o mesmo usado no P/D: para FIIs, o rendimento
+    do mês; para ações, a média mensal dos últimos 12 meses. Verde é bom para quem compra: preço e P/D caindo, dividendo subindo.</p>
+  <p>O <b>Cenário</b> diz por que o P/D mudou. Em ordem do melhor para o pior, pelo retorno dos FIIs nos 12 meses seguintes
+    (2010 a 2026, liquidez de R$ 100 mil/dia ou mais, janela de 12 meses): <b>caiu, renda subiu</b> (mediana +10,8%, positivo
+    em 82% dos casos); <b>caiu, renda caiu menos</b> (+9,8%, 68%); <b>subiu, renda subiu mais</b> (+6,1%, 69%); <b>renda caiu
+    mais que o preço</b> (+6,1%, 63%); <b>subiu, renda caiu</b> (+2,9%, 59%); <b>subiu mais que a renda</b> (−2,1%, 43%).
+    A média de todos foi +6,7%. Nas ações a diferença entre cenários foi pequena (de +8% a +11,5%). Os meses se sobrepõem e só
+    entram ativos negociados hoje, então leia como direção, não como promessa.</p>
+  <p>No ranking, com <b>várias colunas</b>, os critérios são <b>combinados</b>: cada ativo recebe uma posição de 0 a 1 em cada
+    critério e a <b>Nota</b> (0 a 100) é a média, 100 = melhor em todos. Se preferir, troque para "em ordem", em que o critério
+    seguinte só desempata o anterior.</p>
+
   <h2>Backtest</h2>
   <ul>
     <li>Mês a mês: no fechamento de cada mês a estratégia olha o P/D (e a média do P/D até aquele mês, nunca do futuro) e
